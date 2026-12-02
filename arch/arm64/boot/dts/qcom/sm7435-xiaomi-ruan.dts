@@ -97,8 +97,8 @@
 
 		vreg_l25b: ldo25 {
 			regulator-name = "vreg_l25b";
-			regulator-min-microvolt = <3000000>;
-			regulator-max-microvolt = <3000000>;
+			regulator-min-microvolt = <3072000>;
+			regulator-max-microvolt = <3072000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 			regulator-always-on;
 		};
@@ -123,6 +123,22 @@
 &pon_resin {
 	linux,code = <KEY_VOLUMEDOWN>;
 	status = "okay";
+};
+
+&qupv3_1 {
+	status = "okay";
+};
+
+&spi9 {
+	status = "okay";
+
+	touchscreen@0 {
+		compatible = "novatek,nt36532-spi";
+		reg = <0>;
+		spi-max-frequency = <9600000>;
+		interrupts-extended = <&tlmm 54 IRQ_TYPE_EDGE_RISING>;
+		firmware-name = "novatek_ts_fw_boe.bin";
+	};
 };
 
 &tlmm {
