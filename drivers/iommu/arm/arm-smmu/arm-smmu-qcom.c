@@ -470,6 +470,12 @@ static int qcom_smmu_cfg_probe(struct arm_smmu_device *smmu)
 			smmu->num_context_banks = 13;
 	}
 
+	/* The hypervisor keeps the remaining banks and stream groups. */
+	if (of_device_is_compatible(smmu->dev->of_node, "qcom,sm7435-smmu-500")) {
+		smmu->num_context_banks = min(smmu->num_context_banks, 78);
+		smmu->num_mapping_groups = min(smmu->num_mapping_groups, 120);
+	}
+
 	/*
 	 * Some platforms support more than the Arm SMMU architected maximum of
 	 * 128 stream matching groups. The additional registers appear to have
@@ -764,6 +770,7 @@ static const struct of_device_id __maybe_unused qcom_smmu_impl_of_match[] = {
 	{ .compatible = "qcom,sm8150-smmu-500", .data = &qcom_smmu_500_impl0_data },
 	{ .compatible = "qcom,sm8250-smmu-500", .data = &qcom_smmu_500_impl0_data },
 	{ .compatible = "qcom,sm8350-smmu-500", .data = &qcom_smmu_500_impl0_data },
+	{ .compatible = "qcom,sm7435-smmu-500", .data = &qcom_smmu_500_impl0_data },
 	{ .compatible = "qcom,sm8450-smmu-500", .data = &qcom_smmu_500_impl0_data },
 	{ .compatible = "qcom,smmu-500", .data = &qcom_smmu_500_impl0_data },
 	{ }
