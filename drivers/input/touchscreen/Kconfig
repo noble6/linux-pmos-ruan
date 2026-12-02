@@ -691,6 +691,14 @@ config TOUCHSCREEN_MTOUCH
 	  To compile this driver as a module, choose M here: the
 	  module will be called mtouch.
 
+config TOUCHSCREEN_NOVATEK_NT36532
+	tristate "Novatek NT36532 SPI touchscreen"
+	depends on SPI
+	select FW_LOADER
+	help
+	  Say Y here for a Novatek NT36532 touchscreen on SPI whose firmware
+	  is downloaded by the host.
+
 config TOUCHSCREEN_NOVATEK_NVT_TS
 	tristate "Novatek NT11205 touchscreen support"
 	depends on I2C
