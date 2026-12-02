@@ -3,6 +3,7 @@
 # busybox test initramfs built in.
 #
 #   O=<build dir>  default ../out-ml
+#   FIRMWARE=<dir> files to put in /lib/firmware (touchscreen)
 set -euo pipefail
 K=$(cd "$(dirname "$0")/.." && pwd)
 O=$(realpath -m "${O:-$K/../out-ml}")
@@ -29,6 +30,13 @@ nod /dev/console 600 0 0 c 5 1
 file /bin/busybox $BB 755 0 0
 file /init $K/ruan/initramfs/init 755 0 0
 EOL
+
+if [ -n "${FIRMWARE:-}" ]; then
+	printf 'dir /lib 755 0 0\ndir /lib/firmware 755 0 0\n' >> $O/ruan/initramfs.list
+	for f in $FIRMWARE/*; do
+		echo "file /lib/firmware/$(basename $f) $(realpath $f) 644 0 0" >> $O/ruan/initramfs.list
+	done
+fi
 
 cd $K
 M="make O=$O ARCH=arm64 LLVM=1 -j$(nproc)"
