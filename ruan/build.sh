@@ -22,6 +22,9 @@ dir /bin 755 0 0
 dir /dev 755 0 0
 dir /proc 755 0 0
 dir /sys 755 0 0
+dir /etc 755 0 0
+dir /tmp 755 0 0
+dir /run 755 0 0
 nod /dev/console 600 0 0 c 5 1
 file /bin/busybox $BB 755 0 0
 file /init $K/ruan/initramfs/init 755 0 0

@@ -3,10 +3,53 @@
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts /tmp /run
+mount -t devpts devpts /dev/pts
+mount -t configfs configfs /sys/kernel/config
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null
 echo "ruan: mainline $(uname -r) userspace alive" > /dev/kmsg
+
+[ -e /dev/watchdog ] && watchdog -T 30 -t 5 /dev/watchdog
+
+# USB gadget: network (172.16.42.1, telnet) and serial with a shell
+gadget() {
+	G=/sys/kernel/config/usb_gadget/g1
+	mkdir $G && cd $G || return
+	echo 0x18d1 > idVendor
+	echo 0xd001 > idProduct
+	mkdir strings/0x409 configs/c.1 configs/c.1/strings/0x409
+	echo postmarketOS > strings/0x409/manufacturer
+	echo "ruan mainline" > strings/0x409/product
+	echo ruan > strings/0x409/serialnumber
+	mkdir functions/ncm.usb0 functions/acm.usb0
+	echo 02:00:00:00:00:02 > functions/ncm.usb0/dev_addr
+	echo 02:00:00:00:00:01 > functions/ncm.usb0/host_addr
+	ln -s functions/ncm.usb0 functions/acm.usb0 configs/c.1/
+	n=0
+	while [ $n -lt 30 ]; do
+		udc=$(ls /sys/class/udc 2>/dev/null | head -1)
+		[ -n "$udc" ] && break
+		sleep 1; n=$((n + 1))
+	done
+	echo "ruan: udc ${udc:-none}" > /dev/kmsg
+	[ -n "$udc" ] && echo $udc > UDC || return
+	ifconfig usb0 172.16.42.1 netmask 255.255.255.0 up
+	mkdir -p /etc; echo 'root::0:0:root:/:/bin/sh' > /etc/passwd
+	telnetd -l /bin/sh
+	while :; do setsid sh -c 'exec sh </dev/ttyGS0 >/dev/ttyGS0 2>&1'; sleep 1; done
+}
+gadget &
+
+# ruan.reboot=N: reset after N seconds unless a USB host is there
+limit=$(sed -n 's/.*ruan.reboot=\([0-9]*\).*/\1/p' /proc/cmdline)
 n=0
 while true; do
 	sleep 5
 	n=$((n + 5))
-	echo "ruan: alive ${n}s, $(grep MemTotal /proc/meminfo)" > /dev/kmsg
+	echo "ruan: alive ${n}s, $(grep MemTotal /proc/meminfo), udc $(cat /sys/class/udc/*/state 2>/dev/null)" > /dev/kmsg
+	if [ -n "$limit" ] && [ $n -ge $limit ] && ! grep -q configured /sys/class/udc/*/state 2>/dev/null; then
+		echo "ruan: no USB host, rebooting" > /dev/kmsg
+		sleep 1
+		reboot -f
+	fi
 done

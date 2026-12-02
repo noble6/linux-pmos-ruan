@@ -12,10 +12,19 @@ drivers to port from.
 
 | Part | State |
 |---|---|
-| CPUs, GIC, timer, PSCI | in the DT, untested |
-| Watchdog (left running by the bootloader) | qcom-wdt built in, untested |
-| Screen | bootloader splash as simple-framebuffer, untested |
-| Everything else | not started |
+| CPUs (8), GIC, timer, PSCI | works |
+| Watchdog (Gunyah hypervisor) | works |
+| Screen | bootloader splash as simple-framebuffer, works |
+| Clocks, pins, RPMh, regulators, SPMI, SMMU | works |
+| USB 2.0 gadget (network, serial) | works |
+| UFS | works, HS-G3 |
+| Power and volume down keys | detected |
+| GPU, display driver, touch, Wi-Fi, audio | not started |
+
+The watchdog registers at 0x17410000 fault: the hypervisor owns them.
+
+`ruan/mkram.sh` makes an image for `fastboot boot`, which writes nothing
+to the tablet.
 
 ## Files
 
