@@ -41,15 +41,40 @@ gadget() {
 gadget &
 
 # ruan.reboot=N: reset after N seconds unless a USB host is there
+# ruan.deadline=N: reset after N seconds no matter what (unattended tests)
 limit=$(sed -n 's/.*ruan.reboot=\([0-9]*\).*/\1/p' /proc/cmdline)
+deadline=$(sed -n 's/.*ruan.deadline=\([0-9]*\).*/\1/p' /proc/cmdline)
+# A plain reboot waits for every device to shut down, which hangs forever
+# after a driver crashed holding a device lock. Fall back to sysrq.
+hard_reboot() {
+	echo "ruan: $1, rebooting" > /dev/kmsg
+	sleep 1
+	reboot -f &
+	sleep 10
+	echo b > /proc/sysrq-trigger
+}
 n=0
+# A root filesystem installed into /newroot (a tmpfs) takes over once
+# /newroot/.switch exists. The watchdog keeps running.
+switch() {
+	echo "ruan: switching to /newroot" > /dev/kmsg
+	rm /newroot/.switch
+	for d in /proc/[0-9]*; do
+		p=${d#/proc/}
+		[ "$p" = 1 ] || [ "$(cat $d/comm 2>/dev/null)" = watchdog ] || kill $p 2>/dev/null
+	done
+	sleep 1
+	umount /newroot/dev /newroot/proc /newroot/sys 2>/dev/null
+	exec switch_root /newroot /sbin/init
+}
+
 while true; do
 	sleep 5
+	[ -e /newroot/.switch ] && switch
 	n=$((n + 5))
 	echo "ruan: alive ${n}s, $(grep MemTotal /proc/meminfo), udc $(cat /sys/class/udc/*/state 2>/dev/null)" > /dev/kmsg
 	if [ -n "$limit" ] && [ $n -ge $limit ] && ! grep -q configured /sys/class/udc/*/state 2>/dev/null; then
-		echo "ruan: no USB host, rebooting" > /dev/kmsg
-		sleep 1
-		reboot -f
+		hard_reboot "no USB host"
 	fi
+	[ -n "$deadline" ] && [ $n -ge $deadline ] && hard_reboot "deadline reached"
 done

@@ -1113,8 +1113,9 @@ static int arm_smmu_master_alloc_smes(struct device *dev)
 	}
 
 	/* It worked! Now, poke the actual hardware */
-	for_each_cfg_sme(cfg, fwspec, i, idx)
-		arm_smmu_write_sme(smmu, idx);
+	if (!smmu->late_sme)
+		for_each_cfg_sme(cfg, fwspec, i, idx)
+			arm_smmu_write_sme(smmu, idx);
 
 	mutex_unlock(&smmu->stream_map_mutex);
 	return 0;
@@ -1152,13 +1153,17 @@ static void arm_smmu_master_install_s2crs(struct arm_smmu_master_cfg *cfg,
 	int i, idx;
 
 	for_each_cfg_sme(cfg, fwspec, i, idx) {
-		if (type == s2cr[idx].type && cbndx == s2cr[idx].cbndx)
+		if (!smmu->late_sme &&
+		    type == s2cr[idx].type && cbndx == s2cr[idx].cbndx)
 			continue;
 
 		s2cr[idx].type = type;
 		s2cr[idx].privcfg = S2CR_PRIVCFG_DEFAULT;
 		s2cr[idx].cbndx = cbndx;
-		arm_smmu_write_s2cr(smmu, idx);
+		if (smmu->late_sme)
+			arm_smmu_write_sme(smmu, idx);
+		else
+			arm_smmu_write_s2cr(smmu, idx);
 	}
 }
 

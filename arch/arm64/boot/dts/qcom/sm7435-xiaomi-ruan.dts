@@ -173,3 +173,20 @@
 	vdda33-supply = <&vreg_l25b>;
 	status = "okay";
 };
+
+&adreno_smmu {
+	status = "okay";
+};
+
+&gmu {
+	status = "okay";
+};
+
+&gpu {
+	status = "okay";
+
+	zap-shader {
+		firmware-name = "qcom/a710_zap.mbn";
+	};
+};
+

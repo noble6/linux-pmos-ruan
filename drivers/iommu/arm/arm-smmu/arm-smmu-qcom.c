@@ -472,8 +472,14 @@ static int qcom_smmu_cfg_probe(struct arm_smmu_device *smmu)
 
 	/* The hypervisor keeps the remaining banks and stream groups. */
 	if (of_device_is_compatible(smmu->dev->of_node, "qcom,sm7435-smmu-500")) {
-		smmu->num_context_banks = min(smmu->num_context_banks, 78);
-		smmu->num_mapping_groups = min(smmu->num_mapping_groups, 120);
+		if (of_device_is_compatible(smmu->dev->of_node, "qcom,adreno-smmu")) {
+			smmu->num_context_banks = min(smmu->num_context_banks, 6);
+			smmu->num_mapping_groups = min(smmu->num_mapping_groups, 6);
+			smmu->late_sme = true;
+		} else {
+			smmu->num_context_banks = min(smmu->num_context_banks, 78);
+			smmu->num_mapping_groups = min(smmu->num_mapping_groups, 120);
+		}
 	}
 
 	/*

@@ -307,6 +307,11 @@ struct arm_smmu_device {
 #define ARM_SMMU_FEAT_FMT_AARCH32_L	(1 << 10)
 #define ARM_SMMU_FEAT_FMT_AARCH32_S	(1 << 11)
 #define ARM_SMMU_FEAT_EXIDS		(1 << 12)
+	/*
+	 * The hypervisor only accepts a stream mapping once the context bank
+	 * it points at has been set up: write SMRs at attach time, not probe.
+	 */
+	bool				late_sme;
 	u32				features;
 
 	enum arm_smmu_arch_version	version;
