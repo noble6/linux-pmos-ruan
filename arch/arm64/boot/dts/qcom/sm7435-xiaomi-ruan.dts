@@ -221,3 +221,67 @@
 	qcom,ath11k-calibration-variant = "Xiaomi_ruan";
 	status = "okay";
 };
+
+&dispcc {
+	status = "okay";
+};
+
+&mdss {
+	status = "okay";
+};
+
+&mdss_dsi0 {
+	vdda-supply = <&vreg_l16b>;
+	status = "okay";
+
+	panel@0 {
+		compatible = "xiaomi,ruan-nt36532-boe";
+		reg = <0>;
+
+		reset-gpios = <&tlmm 98 GPIO_ACTIVE_LOW>;
+		backlight = <&backlight>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	remote-endpoint = <&panel_in>;
+};
+
+&mdss_dsi0_phy {
+	vdds-supply = <&vreg_l5b>;
+	phy-type = <PHY_TYPE_CPHY>;
+	status = "okay";
+};
+
+&qupv3_0 {
+	status = "okay";
+};
+
+/* Two LED drivers, one per bus, each lighting half of the strings */
+&i2c1 {
+	clock-frequency = <400000>;
+	status = "okay";
+
+	backlight: backlight@2e {
+		compatible = "sy,sy7758";
+		reg = <0x2e>;
+	};
+};
+
+&i2c4 {
+	clock-frequency = <400000>;
+	status = "okay";
+
+	backlight@2e {
+		compatible = "sy,sy7758";
+		reg = <0x2e>;
+		sy,secondary;
+	};
+};
+

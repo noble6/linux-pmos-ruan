@@ -1468,6 +1468,14 @@ config SM_CAMCC_8750
 	  controls the mclk of the camera clocks.
 	  Say Y if you want to support camera devices and camera functionality.
 
+config SM_DISPCC_7435
+	tristate "SM7435 Display Clock Controller"
+	depends on ARM64 || COMPILE_TEST
+	depends on SM_GCC_7435
+	help
+	  Support for the display clock controller on Qualcomm Technologies, Inc
+	  SM7435 devices.
+
 config SM_DISPCC_4450
 	tristate "SM4450 Display Clock Controller"
 	depends on ARM64 || COMPILE_TEST

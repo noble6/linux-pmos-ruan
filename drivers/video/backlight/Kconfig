@@ -466,6 +466,14 @@ config BACKLIGHT_PANDORA
 	  If you have a Pandora console, say Y to enable the
 	  backlight driver.
 
+config BACKLIGHT_SY7758_DUAL
+	tristate "Paired SY7758 / SGM37604A backlight"
+	depends on I2C && OF
+	select REGMAP_I2C
+	help
+	  Backlight LED drivers used in pairs, one per I2C bus, on the
+	  Redmi Pad Pro 5G.
+
 config BACKLIGHT_SKY81452
 	tristate "Backlight driver for SKY81452"
 	depends on MFD_SKY81452
