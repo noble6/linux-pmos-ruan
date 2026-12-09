@@ -793,16 +793,9 @@ static const struct of_device_id gpu_cc_sm7435_match_table[] = {
 };
 MODULE_DEVICE_TABLE(of, gpu_cc_sm7435_match_table);
 
-/* DEBUG(ruan): hold probing until released through sysfs */
-static bool hold;
-module_param(hold, bool, 0644);
-
 static int gpu_cc_sm7435_probe(struct platform_device *pdev)
 {
 	struct regmap *regmap;
-
-	if (hold)
-		return -EPROBE_DEFER;
 
 	regmap = qcom_cc_map(pdev, &gpu_cc_sm7435_desc);
 	if (IS_ERR(regmap))
