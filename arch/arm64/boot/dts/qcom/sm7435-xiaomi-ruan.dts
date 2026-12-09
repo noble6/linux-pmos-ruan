@@ -19,6 +19,12 @@
 		      <0x247 0x10000>, <0x27e 0x10000>;
 	qcom,board-id = <0 0>;
 
+	pmic-glink {
+		compatible = "qcom,sm7435-pmic-glink", "qcom,pmic-glink";
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
+
 	chosen {
 		#address-cells = <2>;
 		#size-cells = <2>;
@@ -190,3 +196,28 @@
 	};
 };
 
+
+&pmk8350_rtc {
+	allow-set-time;
+	status = "okay";
+};
+
+&remoteproc_adsp {
+	firmware-name = "qcom/sm7435/xiaomi/ruan/adsp.mdt";
+	status = "okay";
+};
+
+&remoteproc_cdsp {
+	firmware-name = "qcom/sm7435/xiaomi/ruan/cdsp.mdt";
+	status = "okay";
+};
+
+&remoteproc_wpss {
+	firmware-name = "qcom/sm7435/xiaomi/ruan/wpss.mdt";
+	status = "okay";
+};
+
+&wifi {
+	qcom,ath11k-calibration-variant = "Xiaomi_ruan";
+	status = "okay";
+};
