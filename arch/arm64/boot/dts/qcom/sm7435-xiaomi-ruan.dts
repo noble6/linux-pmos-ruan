@@ -144,6 +144,7 @@
 		spi-max-frequency = <9600000>;
 		interrupts-extended = <&tlmm 54 IRQ_TYPE_EDGE_RISING>;
 		firmware-name = "novatek_ts_fw_boe.bin";
+		panel = <&panel>;
 	};
 };
 
@@ -234,7 +235,7 @@
 	vdda-supply = <&vreg_l16b>;
 	status = "okay";
 
-	panel@0 {
+	panel: panel@0 {
 		compatible = "xiaomi,ruan-nt36532-boe";
 		reg = <0>;
 

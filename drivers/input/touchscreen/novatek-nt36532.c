@@ -16,6 +16,9 @@
 #include <linux/property.h>
 #include <linux/spi/spi.h>
 #include <linux/unaligned.h>
+#include <linux/workqueue.h>
+
+#include <drm/drm_panel.h>
 
 #define NT_SPI_WRITE		0x80
 #define NT_SET_PAGE		0xff
@@ -52,6 +55,10 @@ struct nt36532 {
 	const char *fw_name;
 	u8 *tx;
 	u8 *rx;
+	struct drm_panel_follower follower;
+	struct work_struct fw_work;
+	struct mutex lock;	/* serialises firmware loads and irq state */
+	bool running;
 };
 
 struct nt36532_part {
@@ -381,6 +388,77 @@ static irqreturn_t nt36532_irq(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
+static int nt36532_start(struct nt36532 *ts)
+{
+	int ret;
+
+	mutex_lock(&ts->lock);
+	if (ts->running) {
+		mutex_unlock(&ts->lock);
+		return 0;
+	}
+	ret = nt36532_load_firmware(ts);
+	if (!ret) {
+		enable_irq(ts->spi->irq);
+		ts->running = true;
+	}
+	mutex_unlock(&ts->lock);
+	return ret;
+}
+
+static void nt36532_stop(struct nt36532 *ts)
+{
+	mutex_lock(&ts->lock);
+	if (ts->running) {
+		disable_irq(ts->spi->irq);
+		ts->running = false;
+	}
+	mutex_unlock(&ts->lock);
+}
+
+static void nt36532_fw_work(struct work_struct *work)
+{
+	struct nt36532 *ts = container_of(work, struct nt36532, fw_work);
+	int ret = nt36532_start(ts);
+
+	if (ret)
+		dev_err(&ts->spi->dev, "firmware reload failed: %d\n", ret);
+}
+
+/*
+ * Touch and display share one TDDI chip: the panel reset wipes the touch
+ * firmware, so load it again once the panel is up. The download takes a
+ * while; do it off the display enable path.
+ */
+static int nt36532_panel_prepared(struct drm_panel_follower *follower)
+{
+	struct nt36532 *ts = container_of(follower, struct nt36532, follower);
+
+	schedule_work(&ts->fw_work);
+	return 0;
+}
+
+static int nt36532_panel_unpreparing(struct drm_panel_follower *follower)
+{
+	struct nt36532 *ts = container_of(follower, struct nt36532, follower);
+
+	cancel_work_sync(&ts->fw_work);
+	nt36532_stop(ts);
+	return 0;
+}
+
+static const struct drm_panel_follower_funcs nt36532_follower_funcs = {
+	.panel_prepared = nt36532_panel_prepared,
+	.panel_unpreparing = nt36532_panel_unpreparing,
+};
+
+static void nt36532_cancel_work(void *data)
+{
+	struct nt36532 *ts = data;
+
+	cancel_work_sync(&ts->fw_work);
+}
+
 static int nt36532_probe(struct spi_device *spi)
 {
 	struct device *dev = &spi->dev;
@@ -391,6 +469,8 @@ static int nt36532_probe(struct spi_device *spi)
 	if (!ts)
 		return -ENOMEM;
 	ts->spi = spi;
+	mutex_init(&ts->lock);
+	INIT_WORK(&ts->fw_work, nt36532_fw_work);
 	ts->tx = devm_kzalloc(dev, NT_MAX_XFER + 2, GFP_KERNEL);
 	ts->rx = devm_kzalloc(dev, 256, GFP_KERNEL);
 	if (!ts->tx || !ts->rx)
@@ -429,16 +509,31 @@ static int nt36532_probe(struct spi_device *spi)
 	if (ret)
 		return ret;
 
-	ret = nt36532_load_firmware(ts);
-	if (ret)
-		return dev_err_probe(dev, ret, "firmware download failed\n");
-
 	ret = input_register_device(ts->input);
 	if (ret)
 		return ret;
 
-	return devm_request_threaded_irq(dev, spi->irq, NULL, nt36532_irq,
-					 IRQF_ONESHOT, dev_name(dev), ts);
+	ret = devm_request_threaded_irq(dev, spi->irq, NULL, nt36532_irq,
+					IRQF_ONESHOT | IRQF_NO_AUTOEN,
+					dev_name(dev), ts);
+	if (ret)
+		return ret;
+
+	ret = devm_add_action_or_reset(dev, nt36532_cancel_work, ts);
+	if (ret)
+		return ret;
+
+	if (drm_is_panel_follower(dev)) {
+		/* the firmware is loaded once the panel is prepared */
+		ts->follower.funcs = &nt36532_follower_funcs;
+		return devm_drm_panel_add_follower(dev, &ts->follower);
+	}
+
+	ret = nt36532_start(ts);
+	if (ret)
+		return dev_err_probe(dev, ret, "firmware download failed\n");
+
+	return 0;
 }
 
 static const struct of_device_id nt36532_of_match[] = {
