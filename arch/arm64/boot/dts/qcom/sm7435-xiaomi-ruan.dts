@@ -6,6 +6,7 @@
 /dts-v1/;
 
 #include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+#include <dt-bindings/sound/qcom,q6dsp-lpass-ports.h>
 #include "sm7435.dtsi"
 #include "pmk8350.dtsi"
 
@@ -54,6 +55,79 @@
 		#size-cells = <2>;
 		status = "disabled";
 	};
+
+	wcd9370: audio-codec {
+		compatible = "qcom,wcd9370-codec";
+
+		reset-gpios = <&tlmm 102 GPIO_ACTIVE_LOW>;
+
+		vdd-buck-supply = <&vreg_l20b>;
+		vdd-rxtx-supply = <&vreg_l21b>;
+		vdd-px-supply = <&vreg_l21b>;
+		vdd-mic-bias-supply = <&vreg_bob>;
+
+		qcom,micbias1-microvolt = <2700000>;
+		qcom,micbias2-microvolt = <2700000>;
+		qcom,micbias3-microvolt = <2700000>;
+
+		qcom,rx-device = <&wcd937x_rx>;
+		qcom,tx-device = <&wcd937x_tx>;
+
+		#sound-dai-cells = <1>;
+	};
+
+	sound {
+		compatible = "qcom,sm7435-sndcard";
+		model = "Xiaomi-Ruan";
+
+		aux-devs = <&spk_l1>, <&spk_l2>, <&spk_r1>, <&spk_r2>;
+
+		/* left speakers on the codec AUX output, right speakers on EAR */
+		audio-routing = "SpkrLeft_One IN", "AUX",
+				"SpkrLeft_Two IN", "AUX",
+				"SpkrRight_One IN", "EAR",
+				"SpkrRight_Two IN", "EAR",
+				"IN1_HPHL", "HPHL_OUT",
+				"IN3_AUX", "AUX_OUT",
+				"IN2_HPHR", "HPHR_OUT",
+				"AMIC1", "MIC BIAS1",
+				"AMIC2", "MIC BIAS2",
+				"AMIC3", "MIC BIAS3",
+				"TX SWR_INPUT0", "ADC1_OUTPUT",
+				"TX SWR_INPUT1", "ADC2_OUTPUT";
+
+		wcd-playback-dai-link {
+			link-name = "WCD Playback";
+
+			codec {
+				sound-dai = <&wcd9370 0>, <&swr1 0>, <&rxmacro 0>;
+			};
+
+			cpu {
+				sound-dai = <&q6apmbedai RX_CODEC_DMA_RX_0>;
+			};
+
+			platform {
+				sound-dai = <&q6apm>;
+			};
+		};
+
+		wcd-capture-dai-link {
+			link-name = "WCD Capture";
+
+			codec {
+				sound-dai = <&wcd9370 1>, <&swr2 0>, <&txmacro 0>;
+			};
+
+			cpu {
+				sound-dai = <&q6apmbedai TX_CODEC_DMA_TX_3>;
+			};
+
+			platform {
+				sound-dai = <&q6apm>;
+			};
+		};
+	};
 };
 
 &apps_rsc {
@@ -93,6 +167,22 @@
 			regulator-always-on;
 		};
 
+		/* WCD937x buck */
+		vreg_l20b: ldo20 {
+			regulator-name = "vreg_l20b";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		/* WCD937x RX/TX and IO */
+		vreg_l21b: ldo21 {
+			regulator-name = "vreg_l21b";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
 		vreg_l23b: ldo23 {
 			regulator-name = "vreg_l23b";
 			regulator-min-microvolt = <1800000>;
@@ -118,6 +208,18 @@
 			regulator-allowed-modes = <RPMH_REGULATOR_MODE_LPM
 						   RPMH_REGULATOR_MODE_HPM>;
 			regulator-always-on;
+		};
+	};
+
+	regulators-1 {
+		compatible = "qcom,pm6150l-rpmh-regulators";
+		qcom,pmic-id = "e";
+
+		vreg_bob: bob {
+			regulator-name = "vreg_bob";
+			regulator-min-microvolt = <3008000>;
+			regulator-max-microvolt = <3960000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_AUTO>;
 		};
 	};
 };
@@ -286,3 +388,88 @@
 	};
 };
 
+
+&lpass_tlmm {
+	status = "okay";
+};
+
+&rxmacro {
+	status = "okay";
+};
+
+&txmacro {
+	status = "okay";
+};
+
+&vamacro {
+	qcom,dmic-sample-rate = <600000>;
+	status = "okay";
+};
+
+&swr1 {
+	status = "okay";
+
+	wcd937x_rx: codec@0,4 {
+		compatible = "sdw20217010a00";
+		reg = <0 4>;
+		qcom,rx-port-mapping = <1 2 3 4 5>;
+		qcom,rx-channel-mapping = /bits/ 8 <1 2 1 1 2 1 1 2>;
+	};
+};
+
+&swr2 {
+	status = "okay";
+
+	wcd937x_tx: codec@0,3 {
+		compatible = "sdw20217010a00";
+		reg = <0 3>;
+		qcom,tx-port-mapping = <1 1 2 3>;
+		qcom,tx-channel-mapping = /bits/ 8 <1 2 1 1 2 3 3 4 1 2 3 4>;
+	};
+};
+
+&i2c0 {
+	clock-frequency = <400000>;
+	status = "okay";
+
+	spk_r1: amplifier@28 {
+		compatible = "si-in,sia8159";
+		reg = <0x28>;
+		reset-gpios = <&tlmm 89 GPIO_ACTIVE_LOW>;
+		firmware-name = "qcom/sm7435/xiaomi/ruan/sipa.bin";
+		si-in,channel = <2>;
+		sound-name-prefix = "SpkrRight_One";
+	};
+
+	spk_r2: amplifier@29 {
+		compatible = "si-in,sia8159";
+		reg = <0x29>;
+		reset-gpios = <&tlmm 88 GPIO_ACTIVE_LOW>;
+		firmware-name = "qcom/sm7435/xiaomi/ruan/sipa.bin";
+		si-in,channel = <3>;
+		sound-name-prefix = "SpkrRight_Two";
+	};
+};
+
+&i2c6 {
+	clock-frequency = <400000>;
+	status = "okay";
+
+	spk_l1: amplifier@28 {
+		compatible = "si-in,sia8159";
+		reg = <0x28>;
+		reset-gpios = <&tlmm 106 GPIO_ACTIVE_LOW>;
+		firmware-name = "qcom/sm7435/xiaomi/ruan/sipa.bin";
+		si-in,channel = <0>;
+		sound-name-prefix = "SpkrLeft_One";
+	};
+
+	spk_l2: amplifier@29 {
+		compatible = "si-in,sia8159";
+		reg = <0x29>;
+		reset-gpios = <&tlmm 103 GPIO_ACTIVE_LOW>;
+		firmware-name = "qcom/sm7435/xiaomi/ruan/sipa.bin";
+		si-in,channel = <1>;
+		sound-name-prefix = "SpkrLeft_Two";
+	};
+};
