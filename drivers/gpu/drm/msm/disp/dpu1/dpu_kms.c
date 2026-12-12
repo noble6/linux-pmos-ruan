@@ -9,6 +9,7 @@
 
 #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
 
+#include <linux/delay.h>
 #include <linux/debugfs.h>
 #include <linux/dma-buf.h>
 #include <linux/of_irq.h>
@@ -1135,6 +1136,38 @@ unsigned long dpu_kms_get_clk_rate(struct dpu_kms *dpu_kms, char *clock_name)
 
 #define	DPU_PERF_DEFAULT_MAX_CORE_CLK_RATE	412500000
 
+/*
+ * The bootloader may leave a video mode interface streaming its splash.
+ * Stop it before the DSI host is reset and the panel re-initialised:
+ * commands sent while a foreign pixel stream runs stall or confuse the
+ * panel.
+ */
+static void dpu_kms_stop_boot_intfs(struct dpu_kms *dpu_kms)
+{
+	bool stopped = false;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(dpu_kms->rm.hw_intf); i++) {
+		struct dpu_hw_intf *intf = dpu_kms->rm.hw_intf[i];
+		struct dpu_hw_intf_status status = {};
+
+		if (!intf || !intf->ops.get_status || !intf->ops.enable_timing)
+			continue;
+
+		intf->ops.get_status(intf, &status);
+		if (!status.is_en)
+			continue;
+
+		DPU_DEBUG("stopping INTF_%d left running by the bootloader\n", i);
+		intf->ops.enable_timing(intf, 0);
+		stopped = true;
+	}
+
+	/* let the last frame drain out of the pipeline */
+	if (stopped)
+		msleep(20);
+}
+
 static int dpu_kms_hw_init(struct msm_kms *kms)
 {
 	struct dpu_kms *dpu_kms;
@@ -1202,6 +1235,8 @@ static int dpu_kms_hw_init(struct msm_kms *kms)
 		DPU_ERROR("rm init failed: %d\n", rc);
 		goto err_pm_put;
 	}
+
+	dpu_kms_stop_boot_intfs(dpu_kms);
 
 	dpu_kms->hw_mdp = dpu_hw_mdptop_init(dev,
 					     dpu_kms->catalog->mdp,

@@ -617,8 +617,8 @@ dsi_adjust_pclk_for_compression(const struct drm_display_mode *mode,
 	if (is_bonded_dsi)
 		hdisplay /= 2;
 
-	new_hdisplay = DIV_ROUND_UP(hdisplay * drm_dsc_get_bpp_int(dsc),
-				    dsc->bits_per_component * 3);
+	/* the link carries the compressed stream at the DSI pixel format width */
+	new_hdisplay = DIV_ROUND_UP(hdisplay * drm_dsc_get_bpp_int(dsc), 24);
 
 	if (is_bonded_dsi)
 		new_hdisplay *= 2;
@@ -1068,7 +1068,7 @@ static void dsi_timing_setup(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
 		h_total -= hdisplay;
 		if (wide_bus_enabled) {
 			if (msm_host->mode_flags & MIPI_DSI_MODE_VIDEO)
-				bits_per_pclk = dsc->bits_per_component * 3;
+				bits_per_pclk = 24;
 			else
 				bits_per_pclk = 48;
 		} else {
@@ -1172,7 +1172,10 @@ static void dsi_op_mode_config(struct msm_dsi_host *msm_host,
 					DSI_IRQ_MASK_VIDEO_DONE, 0);
 	} else {
 		if (video_mode) {
-			dsi_ctrl |= DSI_CTRL_VID_MODE_EN;
+			/*
+			 * The video engine is started from the bridge enable
+			 * hook, once the panel has its init sequence and PPS.
+			 */
 		} else {		/* command mode */
 			dsi_ctrl |= DSI_CTRL_CMD_MODE_EN;
 			dsi_intr_ctrl(msm_host, DSI_IRQ_MASK_CMD_MDP_DONE, 1);
@@ -2432,6 +2435,17 @@ void msm_dsi_host_disable_irq(struct mipi_dsi_host *host)
 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
 
 	disable_irq(msm_host->irq);
+}
+
+void msm_dsi_host_video_start(struct mipi_dsi_host *host)
+{
+	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
+
+	if (!(msm_host->mode_flags & MIPI_DSI_MODE_VIDEO))
+		return;
+
+	dsi_write(msm_host, REG_DSI_CTRL,
+		  dsi_read(msm_host, REG_DSI_CTRL) | DSI_CTRL_VID_MODE_EN);
 }
 
 int msm_dsi_host_enable(struct mipi_dsi_host *host)

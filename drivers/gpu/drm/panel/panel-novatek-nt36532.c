@@ -213,8 +213,8 @@ static const u8 boe_init[] = {
 
 static const struct drm_display_mode nt36532_modes[] = {
 	NT36532_MODE(26),	/* 120 Hz */
-	NT36532_MODE(945),	/* 90 Hz */
 	NT36532_MODE(2784),	/* 60 Hz */
+	NT36532_MODE(945),	/* 90 Hz */
 };
 
 static void nt36532_reset(struct nt36532 *ctx)
@@ -233,25 +233,29 @@ static int nt36532_prepare(struct drm_panel *panel)
 	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
 	struct drm_dsc_picture_parameter_set pps;
 	const u8 *p = ctx->desc->init, *end = p + ctx->desc->init_len;
+	int sent = 0;
 
 	nt36532_reset(ctx);
 
 	ctx->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
 
-	drm_dsc_pps_payload_pack(&pps, &ctx->dsc);
-	mipi_dsi_picture_parameter_set_multi(&dsi_ctx, &pps);
-
 	while (p < end && !dsi_ctx.accum_err) {
 		u8 wait = p[0], len = p[1];
 
 		mipi_dsi_dcs_write_buffer_multi(&dsi_ctx, p + 2, len);
+		if (!dsi_ctx.accum_err)
+			sent++;
 		if (wait)
 			mipi_dsi_msleep(&dsi_ctx, wait);
 		p += 2 + len;
 	}
 
+	drm_dsc_pps_payload_pack(&pps, &ctx->dsc);
+	mipi_dsi_picture_parameter_set_multi(&dsi_ctx, &pps);
+
 	if (dsi_ctx.accum_err) {
-		dev_err(&ctx->dsi->dev, "init failed: %d\n", dsi_ctx.accum_err);
+		dev_err(&ctx->dsi->dev, "init failed: %d after %d commands\n",
+			dsi_ctx.accum_err, sent);
 		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
 	}
 
@@ -350,8 +354,11 @@ static int nt36532_probe(struct mipi_dsi_device *dsi)
 	ctx->dsc.block_pred_enable = true;
 
 	dsi->lanes = 3;
-	dsi->format = MIPI_DSI_FMT_RGB101010;
-	dsi->mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_LPM |
+	dsi->format = MIPI_DSI_FMT_RGB888;
+	/* C-PHY has no clock lane, so never force one into HS */
+	dsi->mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_BURST |
+			  MIPI_DSI_MODE_LPM |
+			  MIPI_DSI_CLOCK_NON_CONTINUOUS |
 			  MIPI_DSI_MODE_DSC_ALL_SLICES_IN_PKT;
 	dsi->dsc = &ctx->dsc;
 

@@ -950,10 +950,14 @@ static void dsi_phy_hw_v4_0_lane_settings(struct msm_dsi_phy *phy)
 
 	/* other settings */
 	for (i = 0; i < 5; i++) {
+		bool unused = phy->cphy_mode && i >= 3;	/* three trios only */
+
 		writel(0x0, lane_base + REG_DSI_7nm_PHY_LN_CFG0(i));
 		writel(0x0, lane_base + REG_DSI_7nm_PHY_LN_CFG1(i));
-		writel(i == 4 ? 0x8a : 0xa, lane_base + REG_DSI_7nm_PHY_LN_CFG2(i));
-		writel(tx_dctrl[i], lane_base + REG_DSI_7nm_PHY_LN_TX_DCTRL(i));
+		writel(unused ? 0 : (i == 4 ? 0x8a : 0xa),
+		       lane_base + REG_DSI_7nm_PHY_LN_CFG2(i));
+		writel(unused ? (i == 3 ? 0x06 : 0) : tx_dctrl[i],
+		       lane_base + REG_DSI_7nm_PHY_LN_TX_DCTRL(i));
 	}
 }
 
@@ -1018,7 +1022,7 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
 		vreg_ctrl_1 = 0x55;
 		glbl_hstx_str_ctrl_0 = 0x00;
 		glbl_pemph_ctrl_0 = 0x11;
-		lane_ctrl0 = 0x17;
+		lane_ctrl0 = 0x07;	/* three trios, no clock lane */
 	} else {
 		vreg_ctrl_0 = less_than_1500_mhz ? 0x53 : 0x52;
 		vreg_ctrl_1 = 0x5c;
@@ -1054,8 +1058,10 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
 		}
 	} else if ((phy->cfg->quirks & DSI_PHY_7NM_QUIRK_V4_3)) {
 		if (phy->cphy_mode) {
-			glbl_rescode_top_ctrl = less_than_1500_mhz ? 0x3d :  0x01;
-			glbl_rescode_bot_ctrl = less_than_1500_mhz ? 0x38 :  0x3b;
+			/* SM7435 bootloader values for C-PHY */
+			glbl_hstx_str_ctrl_0 = 0x88;
+			glbl_rescode_top_ctrl = 0x00;
+			glbl_rescode_bot_ctrl = 0x00;
 		} else {
 			glbl_rescode_top_ctrl = less_than_1500_mhz ? 0x3d :  0x01;
 			glbl_rescode_bot_ctrl = less_than_1500_mhz ? 0x38 :  0x39;
@@ -1096,6 +1102,8 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
 	data = DSI_7nm_PHY_CMN_CTRL_0_DIGTOP_PWRDN_B |
 	       DSI_7nm_PHY_CMN_CTRL_0_PLL_SHUTDOWNB;
 	writel(data, base + REG_DSI_7nm_PHY_CMN_CTRL_0);
+	/* the bias counter is forced to 1 above, so the mux must be set here too */
+	writel(0xc0, phy->pll_base + REG_DSI_7nm_PHY_PLL_SYSTEM_MUXES);
 	spin_unlock_irqrestore(&pll->pll_enable_lock, flags);
 
 	/* Assert PLL core reset */
@@ -1112,7 +1120,7 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
 
 	/* Configure PHY lane swap (TODO: we need to calculate this) */
 	writel(0x21, base + REG_DSI_7nm_PHY_CMN_LANE_CFG0);
-	writel(0x84, base + REG_DSI_7nm_PHY_CMN_LANE_CFG1);
+	writel(phy->cphy_mode ? 0x04 : 0x84, base + REG_DSI_7nm_PHY_CMN_LANE_CFG1);
 
 	if (phy->cphy_mode)
 		writel(BIT(6), base + REG_DSI_7nm_PHY_CMN_GLBL_CTRL);
@@ -1188,6 +1196,7 @@ static int dsi_7nm_phy_enable(struct msm_dsi_phy *phy,
 	dsi_phy_hw_v4_0_lane_settings(phy);
 
 	DBG("DSI%d PHY enabled", phy->id);
+
 
 	return 0;
 }

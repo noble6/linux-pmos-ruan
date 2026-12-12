@@ -72,7 +72,7 @@ static bool sy7758_is_enabled(struct sy7758 *sy)
 static void sy7758_enable(struct sy7758 *sy, u32 lvl)
 {
 	if (sy->is_sy7758) {
-		sy7758_write(sy, 0x01, 0x83);
+		sy7758_write(sy, 0x01, 0x85);	/* I2C-only brightness, as upstream sy7758 */
 		sy7758_write(sy, 0xa2, 0x20);
 		sy7758_write(sy, 0xa1, 0xef);
 		sy7758_write(sy, 0x16, 0x0f);
