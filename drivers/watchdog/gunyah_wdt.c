@@ -165,6 +165,10 @@ static const struct watchdog_ops gunyah_wdt_ops = {
 	.restart = gunyah_wdt_restart
 };
 
+/* ruan bring-up: keep it armed from boot so a hung kernel gets reset */
+static bool start_on_boot;
+module_param(start_on_boot, bool, 0444);
+
 static int gunyah_wdt_probe(struct platform_device *pdev)
 {
 	struct watchdog_device *wdd;
@@ -196,6 +200,10 @@ static int gunyah_wdt_probe(struct platform_device *pdev)
 	wdd->timeout = wdd->max_timeout;
 
 	gunyah_wdt_stop(wdd);
+	if (start_on_boot && !gunyah_wdt_start(wdd)) {
+		set_bit(WDOG_HW_RUNNING, &wdd->status);
+		dev_info(dev, "armed, %us\n", wdd->timeout);
+	}
 	platform_set_drvdata(pdev, wdd);
 	watchdog_set_restart_priority(wdd, 0);
 
