@@ -1911,11 +1911,29 @@ static int dsi_populate_dsc_params(struct msm_dsi_host *msm_host, struct drm_dsc
 	drm_dsc_set_const_params(dsc);
 	drm_dsc_set_rc_buf_thresh(dsc);
 
-	/* DPU supports only pre-SCR panels */
-	ret = drm_dsc_setup_rc_params(dsc, DRM_DSC_1_1_PRE_SCR);
+	/*
+	 * DSC 1.2 panels decode with the DSC 1.2 rate control tables; feeding
+	 * them pre-SCR parameters corrupts detailed content.
+	 */
+	ret = drm_dsc_setup_rc_params(dsc, dsc->dsc_version_minor >= 2 ?
+				      DRM_DSC_1_2_444 : DRM_DSC_1_1_PRE_SCR);
 	if (ret) {
 		DRM_DEV_ERROR(&msm_host->pdev->dev, "could not find DSC RC parameters\n");
 		return ret;
+	}
+
+	/* DSC 1.2 first line offset, as the vendor driver derives it */
+	if (dsc->dsc_version_minor >= 2) {
+		if (dsc->slice_height < 8)
+			dsc->first_line_bpg_offset = 2 * (dsc->slice_height - 1);
+		else if (dsc->slice_height < 20)
+			dsc->first_line_bpg_offset = 12;
+		else if (dsc->slice_height <= 30)
+			dsc->first_line_bpg_offset = 13;
+		else if (dsc->slice_height < 42)
+			dsc->first_line_bpg_offset = 14;
+		else
+			dsc->first_line_bpg_offset = 15;
 	}
 
 	dsc->initial_scale_value = drm_dsc_initial_scale_value(dsc);
