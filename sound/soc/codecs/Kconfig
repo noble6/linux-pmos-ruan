@@ -2063,6 +2063,15 @@ config SND_SOC_SI476X
 	tristate
 	depends on MFD_SI476X_CORE
 
+config SND_SOC_SIA81XX
+	tristate "SI-IN SIA81xx speaker amplifier"
+	depends on I2C
+	select REGMAP_I2C
+	help
+	  Enable support for the SI-IN SIA8159, SIA8159A and SIA815T analog
+	  input class-D speaker amplifiers. They are configured over I2C with
+	  settings loaded from the vendor parameter file.
+
 config SND_SOC_SIGMADSP
 	tristate
 	select CRC32
