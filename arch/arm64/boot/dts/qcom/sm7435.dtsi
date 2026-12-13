@@ -626,6 +626,22 @@
 				#size-cells = <0>;
 				status = "disabled";
 			};
+
+			uart11: serial@a94000 {
+				compatible = "qcom,geni-uart";
+				reg = <0x0 0x00a94000 0x0 0x4000>;
+				interrupts = <GIC_SPI 358 IRQ_TYPE_LEVEL_HIGH>;
+				clocks = <&gcc GCC_QUPV3_WRAP1_S5_CLK>;
+				clock-names = "se";
+				interconnects = <&clk_virt MASTER_QUP_CORE_1 QCOM_ICC_TAG_ALWAYS
+						 &clk_virt SLAVE_QUP_CORE_1 QCOM_ICC_TAG_ALWAYS>,
+						<&gem_noc MASTER_APPSS_PROC QCOM_ICC_TAG_ALWAYS
+						 &cnoc2 SLAVE_QUP_1 QCOM_ICC_TAG_ALWAYS>;
+				interconnect-names = "qup-core", "qup-config";
+				pinctrl-0 = <&qup_uart11_default>;
+				pinctrl-names = "default";
+				status = "disabled";
+			};
 		};
 
 		clk_virt: interconnect-clk-virt {
@@ -1657,17 +1673,65 @@
 
 
 			qup_i2c1_default: qup-i2c1-default-state {
-				pins = "gpio0", "gpio1";
-				function = "qup0_se1_l0";
-				drive-strength = <2>;
-				bias-pull-up;
+				sda-pins {
+					pins = "gpio0";
+					function = "qup0_se1_l0";
+					drive-strength = <2>;
+					bias-pull-up;
+				};
+
+				scl-pins {
+					pins = "gpio1";
+					function = "qup0_se1_l1";
+					drive-strength = <2>;
+					bias-pull-up;
+				};
 			};
 
 			qup_i2c4_default: qup-i2c4-default-state {
-				pins = "gpio26", "gpio27";
-				function = "qup0_se4_l0";
-				drive-strength = <2>;
-				bias-pull-up;
+				sda-pins {
+					pins = "gpio26";
+					function = "qup0_se4_l0";
+					drive-strength = <2>;
+					bias-pull-up;
+				};
+
+				scl-pins {
+					pins = "gpio27";
+					function = "qup0_se4_l1";
+					drive-strength = <2>;
+					bias-pull-up;
+				};
+			};
+
+			qup_uart11_default: qup-uart11-default-state {
+				cts-pins {
+					pins = "gpio14";
+					function = "qup1_se5_l0";
+					drive-strength = <2>;
+					bias-bus-hold;
+				};
+
+				rts-pins {
+					pins = "gpio15";
+					function = "qup1_se5_l1";
+					drive-strength = <2>;
+					bias-pull-down;
+				};
+
+				tx-pins {
+					pins = "gpio16";
+					function = "qup1_se5_l2";
+					drive-strength = <2>;
+					bias-pull-up;
+				};
+
+				rx-pins {
+					pins = "gpio17";
+					function = "qup1_se5_l3";
+					drive-strength = <2>;
+					bias-pull-up;
+				};
 			};
 
 			qup_spi9_default: qup-spi9-default-state {
