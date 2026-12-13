@@ -20,6 +20,25 @@
 		      <0x247 0x10000>, <0x27e 0x10000>;
 	qcom,board-id = <0 0>;
 
+	aliases {
+		serial1 = &uart11;
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-0 = <&vol_up_default>;
+		pinctrl-names = "default";
+
+		key-volume-up {
+			label = "Volume Up";
+			linux,code = <KEY_VOLUMEUP>;
+			gpios = <&pm6450_gpios 1 GPIO_ACTIVE_LOW>;
+			debounce-interval = <15>;
+			linux,can-disable;
+			wakeup-source;
+		};
+	};
+
 	pmic-glink {
 		compatible = "qcom,sm7435-pmic-glink", "qcom,pmic-glink";
 		#address-cells = <1>;
@@ -138,6 +157,31 @@
 		compatible = "qcom,pm6450-rpmh-regulators";
 		qcom,pmic-id = "b";
 
+		vreg_s7b: smps7 {
+			regulator-name = "vreg_s7b";
+			regulator-min-microvolt = <880000>;
+			regulator-max-microvolt = <1174000>;
+		};
+
+		vreg_s8b: smps8 {
+			regulator-name = "vreg_s8b";
+			regulator-min-microvolt = <1224000>;
+			regulator-max-microvolt = <1652000>;
+		};
+
+		vreg_s9b: smps9 {
+			regulator-name = "vreg_s9b";
+			regulator-min-microvolt = <850000>;
+			regulator-max-microvolt = <2210000>;
+		};
+
+		vreg_l22b: ldo22 {
+			regulator-name = "vreg_l22b";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <2000000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
 		vreg_l5b: ldo5 {
 			regulator-name = "vreg_l5b";
 			regulator-min-microvolt = <880000>;
@@ -218,6 +262,12 @@
 		compatible = "qcom,pm6150l-rpmh-regulators";
 		qcom,pmic-id = "e";
 
+		vreg_s8e: smps8 {
+			regulator-name = "vreg_s8e";
+			regulator-min-microvolt = <1816000>;
+			regulator-max-microvolt = <2040000>;
+		};
+
 		vreg_bob: bob {
 			regulator-name = "vreg_bob";
 			regulator-min-microvolt = <3008000>;
@@ -255,6 +305,21 @@
 
 &tlmm {
 	gpio-reserved-ranges = <2 2>;
+
+	bt_en_default: bt-en-default-state {
+		pins = "gpio35";
+		function = "gpio";
+		drive-strength = <2>;
+		output-low;
+		bias-pull-down;
+	};
+
+	bt_sw_ctrl_default: bt-sw-ctrl-default-state {
+		pins = "gpio61";
+		function = "gpio";
+		input-enable;
+		bias-pull-down;
+	};
 };
 
 &ufs_mem_hc {
@@ -474,5 +539,56 @@
 		firmware-name = "qcom/sm7435/xiaomi/ruan/sipa.bin";
 		si-in,channel = <1>;
 		sound-name-prefix = "SpkrLeft_Two";
+	};
+};
+
+&spmi_bus {
+	pmic@1 {
+		compatible = "qcom,pm6450", "qcom,spmi-pmic";
+		reg = <0x1 SPMI_USID>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		pm6450_gpios: gpio@8800 {
+			compatible = "qcom,pm6450-gpio", "qcom,spmi-gpio";
+			reg = <0x8800>;
+			gpio-controller;
+			gpio-ranges = <&pm6450_gpios 0 0 9>;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+
+			vol_up_default: vol-up-default-state {
+				pins = "gpio1";
+				function = "normal";
+				power-source = <0>;
+				input-enable;
+				bias-pull-up;
+			};
+		};
+	};
+};
+
+&uart11 {
+	status = "okay";
+
+	bluetooth {
+		compatible = "qcom,wcn6750-bt";
+		pinctrl-0 = <&bt_en_default>, <&bt_sw_ctrl_default>;
+		pinctrl-names = "default";
+
+		enable-gpios = <&tlmm 35 GPIO_ACTIVE_HIGH>;
+		swctrl-gpios = <&tlmm 61 GPIO_ACTIVE_HIGH>;
+
+		vddio-supply = <&vreg_l22b>;
+		vddaon-supply = <&vreg_s7b>;
+		vddbtcxmx-supply = <&vreg_s7b>;
+		vddrfacmn-supply = <&vreg_s7b>;
+		vddrfa0p8-supply = <&vreg_s7b>;
+		vddrfa1p7-supply = <&vreg_s8e>;
+		vddrfa1p2-supply = <&vreg_s8b>;
+		vddrfa2p2-supply = <&vreg_s9b>;
+
+		max-speed = <3200000>;
 	};
 };
