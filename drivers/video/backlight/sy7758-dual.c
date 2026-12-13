@@ -32,6 +32,9 @@ struct sy7758 {
 	bool on;
 };
 
+/* I2C-only brightness, as upstream sy7758 */
+#define SY7758_MODE_I2C	0x85
+
 static LIST_HEAD(sy7758_list);
 static DEFINE_MUTEX(sy7758_lock);
 
@@ -66,13 +69,13 @@ static bool sy7758_is_enabled(struct sy7758 *sy)
 
 	if (regmap_read(sy->regmap, sy->is_sy7758 ? 0x01 : 0x1b, &val))
 		return false;
-	return sy->is_sy7758 ? val == 0x83 : val == 0x01;
+	return sy->is_sy7758 ? val == SY7758_MODE_I2C : val == 0x01;
 }
 
 static void sy7758_enable(struct sy7758 *sy, u32 lvl)
 {
 	if (sy->is_sy7758) {
-		sy7758_write(sy, 0x01, 0x85);	/* I2C-only brightness, as upstream sy7758 */
+		sy7758_write(sy, 0x01, SY7758_MODE_I2C);
 		sy7758_write(sy, 0xa2, 0x20);
 		sy7758_write(sy, 0xa1, 0xef);
 		sy7758_write(sy, 0x16, 0x0f);
