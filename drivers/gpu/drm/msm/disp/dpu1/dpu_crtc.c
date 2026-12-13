@@ -995,6 +995,15 @@ static void dpu_crtc_atomic_flush(struct drm_crtc *crtc,
 		dpu_plane_flush(plane);
 	}
 
+	if (cstate->vtotal_update) {
+		struct drm_encoder *drm_enc;
+
+		drm_for_each_encoder_mask(drm_enc, crtc->dev,
+					  crtc->state->encoder_mask)
+			dpu_encoder_update_vtotal(drm_enc,
+						  &crtc->state->adjusted_mode);
+	}
+
 	/* Kickoff will be scheduled by outer layer */
 }
 
@@ -1519,6 +1528,43 @@ int dpu_crtc_check_mode_changed(struct drm_crtc_state *old_crtc_state,
 	return 0;
 }
 
+/*
+ * Video mode panels like the NT36532 change their refresh rate by moving
+ * the vertical front porch at a fixed pixel clock. Such a mode change only
+ * needs the frame length of the running timing engine updated, not a full
+ * modeset with the panel powered down and up again.
+ */
+static bool dpu_crtc_vtotal_only_change(struct drm_crtc *crtc,
+					const struct drm_crtc_state *old_state,
+					const struct drm_crtc_state *new_state)
+{
+	const struct drm_display_mode *a = &old_state->adjusted_mode;
+	const struct drm_display_mode *b = &new_state->adjusted_mode;
+	struct drm_encoder *drm_enc;
+
+	if (!new_state->mode_changed || new_state->active_changed ||
+	    new_state->connectors_changed || !old_state->active ||
+	    !new_state->active || drm_mode_equal(a, b))
+		return false;
+
+	if (a->clock != b->clock || a->hdisplay != b->hdisplay ||
+	    a->hsync_start != b->hsync_start || a->hsync_end != b->hsync_end ||
+	    a->htotal != b->htotal || a->hskew != b->hskew ||
+	    a->vdisplay != b->vdisplay || a->vscan != b->vscan ||
+	    a->flags != b->flags ||
+	    a->vsync_end - a->vsync_start != b->vsync_end - b->vsync_start ||
+	    a->vtotal - a->vsync_end != b->vtotal - b->vsync_end)
+		return false;
+
+	drm_for_each_encoder_mask(drm_enc, crtc->dev, new_state->encoder_mask) {
+		if (dpu_encoder_get_intf_mode(drm_enc) != INTF_MODE_VIDEO ||
+		    dpu_encoder_needs_modeset(drm_enc, new_state->state))
+			return false;
+	}
+
+	return true;
+}
+
 static int dpu_crtc_atomic_check(struct drm_crtc *crtc,
 		struct drm_atomic_commit *state)
 {
@@ -1533,6 +1579,14 @@ static int dpu_crtc_atomic_check(struct drm_crtc *crtc,
 	int rc = 0;
 
 	bool needs_dirtyfb = dpu_crtc_needs_dirtyfb(crtc_state);
+
+	cstate->vtotal_update = false;
+	if (dpu_crtc_vtotal_only_change(crtc,
+					drm_atomic_get_old_crtc_state(state, crtc),
+					crtc_state)) {
+		crtc_state->mode_changed = false;
+		cstate->vtotal_update = true;
+	}
 
 	/* don't reallocate resources if only ACTIVE has beeen changed */
 	if (crtc_state->mode_changed || crtc_state->connectors_changed ||

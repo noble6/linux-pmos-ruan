@@ -85,6 +85,8 @@ struct dpu_hw_intf_ops {
 	void (*setup_prg_fetch)(struct dpu_hw_intf *intf,
 			const struct dpu_hw_intf_prog_fetch *fetch);
 
+	void (*update_vtotal)(struct dpu_hw_intf *intf, u32 vtotal);
+
 	void (*enable_timing)(struct dpu_hw_intf *intf,
 			u8 enable);
 

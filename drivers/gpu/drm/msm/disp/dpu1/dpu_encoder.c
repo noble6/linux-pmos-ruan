@@ -715,6 +715,37 @@ void dpu_encoder_update_topology(struct drm_encoder *drm_enc,
 	}
 }
 
+/**
+ * dpu_encoder_update_vtotal - apply a refresh rate change done by the
+ *	vertical front porch alone, without a modeset
+ * @drm_enc:	Pointer to drm encoder structure
+ * @mode:	New adjusted mode, differing from the current one only in the
+ *		vertical front porch
+ */
+void dpu_encoder_update_vtotal(struct drm_encoder *drm_enc,
+			       const struct drm_display_mode *mode)
+{
+	struct dpu_encoder_virt *dpu_enc = to_dpu_encoder_virt(drm_enc);
+	struct msm_drm_private *priv = drm_enc->dev->dev_private;
+	struct msm_display_info *disp_info = &dpu_enc->disp_info;
+	int i;
+
+	if (disp_info->intf_type == INTF_DSI) {
+		int index = disp_info->h_tile_instance[0];
+
+		if (msm_dsi_update_vtotal(priv->kms->dsi[index], mode))
+			DPU_ERROR_ENC(dpu_enc, "dsi vtotal update failed\n");
+	}
+
+	for (i = 0; i < dpu_enc->num_phys_encs; i++) {
+		struct dpu_encoder_phys *phys = dpu_enc->phys_encs[i];
+
+		phys->cached_mode = *mode;
+		if (phys->ops.update_vtotal)
+			phys->ops.update_vtotal(phys);
+	}
+}
+
 bool dpu_encoder_needs_modeset(struct drm_encoder *drm_enc, struct drm_atomic_commit *state)
 {
 	struct drm_connector *connector;

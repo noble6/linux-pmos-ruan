@@ -735,10 +735,41 @@ static int dpu_encoder_phys_vid_get_frame_count(
 	return s.frame_count;
 }
 
+/*
+ * Apply a new vertical total from cached_mode to the running timing engine,
+ * for a refresh rate change that only moves the vertical front porch. The
+ * INTF registers are latched by the next CTL flush.
+ */
+static void dpu_encoder_phys_vid_update_vtotal(struct dpu_encoder_phys *phys_enc)
+{
+	struct dpu_hw_intf_timing_params timing = { 0 };
+	struct drm_display_mode mode;
+	unsigned long lock_flags;
+
+	if (!phys_enc->hw_intf || !phys_enc->hw_intf->ops.update_vtotal ||
+	    !phys_enc->hw_ctl)
+		return;
+
+	drm_mode_init(&mode, &phys_enc->cached_mode);
+	drm_mode_to_intf_timing_params(phys_enc, &mode, &timing);
+
+	spin_lock_irqsave(phys_enc->enc_spinlock, lock_flags);
+	phys_enc->hw_intf->ops.update_vtotal(phys_enc->hw_intf,
+					     get_vertical_total(&timing));
+	spin_unlock_irqrestore(phys_enc->enc_spinlock, lock_flags);
+
+	programmable_fetch_config(phys_enc, &timing);
+
+	if (phys_enc->hw_ctl->ops.update_pending_flush_intf)
+		phys_enc->hw_ctl->ops.update_pending_flush_intf(phys_enc->hw_ctl,
+								phys_enc->hw_intf->idx);
+}
+
 static void dpu_encoder_phys_vid_init_ops(struct dpu_encoder_phys_ops *ops)
 {
 	ops->is_master = dpu_encoder_phys_vid_is_master;
 	ops->atomic_mode_set = dpu_encoder_phys_vid_atomic_mode_set;
+	ops->update_vtotal = dpu_encoder_phys_vid_update_vtotal;
 	ops->enable = dpu_encoder_phys_vid_enable;
 	ops->disable = dpu_encoder_phys_vid_disable;
 	ops->control_vblank_irq = dpu_encoder_phys_vid_control_vblank_irq;
