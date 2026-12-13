@@ -1057,6 +1057,13 @@ static int wcd9370_probe(struct sdw_slave *pdev,
 		/* Start in cache-only until device is enumerated */
 		regcache_cache_only(wcd->regmap, true);
 	} else {
+		/*
+		 * Coming out of clock stop mode 0 the RX device intermittently
+		 * loses sync, reports parity errors and bus clashes and can drop
+		 * off the bus for good. It holds no register state of its own,
+		 * so have the controller reset and re-enumerate it on resume.
+		 */
+		pdev->prop.clk_stop_mode1 = true;
 		pdev->prop.sink_ports = GENMASK(WCD937X_MAX_SWR_PORTS - 1, 0);
 		pdev->prop.sink_dpn_prop = wcd937x_dpn_prop;
 		wcd->ch_info = &wcd937x_sdw_rx_ch_info[0];
