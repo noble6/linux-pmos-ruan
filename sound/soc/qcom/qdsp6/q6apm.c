@@ -152,6 +152,36 @@ static int q6apm_get_apm_state(struct q6apm *apm)
 	return apm->state;
 }
 
+/*
+ * The APM service is announced before the SPF framework behind it starts
+ * answering, and a request sent too early gets no reply. Poll with short
+ * waits rather than block the probe on one long one.
+ */
+static void q6apm_wait_spf_ready(struct q6apm *apm)
+{
+	struct gpr_pkt *pkt __free(kfree) = audioreach_alloc_apm_cmd_pkt(0,
+								APM_CMD_GET_SPF_STATE, 0);
+	int i;
+
+	if (IS_ERR(pkt))
+		return;
+
+	mutex_lock(&apm->lock);
+	for (i = 0; i < 50; i++) {
+		apm->result.opcode = 0;
+		if (gpr_send_pkt(apm->gdev, pkt) < 0)
+			break;
+		if (wait_event_timeout(apm->wait,
+				       apm->result.opcode == APM_CMD_RSP_GET_SPF_STATE,
+				       msecs_to_jiffies(100)) && apm->state)
+			break;
+	}
+	mutex_unlock(&apm->lock);
+
+	if (!apm->state)
+		dev_warn(apm->dev, "SPF did not report ready\n");
+}
+
 bool q6apm_is_adsp_ready(void)
 {
 	if (g_apm)
@@ -883,7 +913,7 @@ static int apm_probe(gpr_device_t *gdev)
 
 	g_apm = apm;
 
-	q6apm_get_apm_state(apm);
+	q6apm_wait_spf_ready(apm);
 
 	ret = snd_soc_register_component(dev, &q6apm_audio_component, NULL, 0);
 	if (ret < 0) {
@@ -923,6 +953,9 @@ static int apm_callback(const struct gpr_resp_pkt *data, void *priv, int op)
 	struct gpr_ibasic_rsp_result_t *result;
 	const struct gpr_hdr *hdr = &data->hdr;
 	int graph_id, is_pos_buf;
+
+	if (!apm)
+		return 0;
 
 	result = data->payload;
 
