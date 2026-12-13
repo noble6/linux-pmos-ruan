@@ -1188,6 +1188,7 @@
 			power-domain-names = "cx", "mx";
 
 			memory-region = <&cdsp_mem>;
+			interconnects = <&nsp_noc MASTER_CDSP_PROC 0 &mc_virt SLAVE_EBI1 0>;
 
 			qcom,qmp = <&aoss_qmp>;
 
