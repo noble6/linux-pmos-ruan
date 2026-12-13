@@ -116,6 +116,16 @@ static void msm_disp_capture_atomic_state(struct msm_disp_state *disp_state)
 
 	ddev = disp_state->drm_dev;
 
+	/*
+	 * A snapshot can be taken before the CRTCs and planes exist, for
+	 * example by an IOMMU fault from the boot splash while the KMS is
+	 * initialised. A state duplicated then is sized for zero objects and
+	 * cannot be freed once they are added, so only capture it after the
+	 * device has been registered.
+	 */
+	if (!ddev->registered)
+		return;
+
 	drm_modeset_acquire_init(&ctx, 0);
 
 	while (drm_modeset_lock_all_ctx(ddev, &ctx) != 0)
