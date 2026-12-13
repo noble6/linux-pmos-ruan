@@ -1897,6 +1897,7 @@ static const struct of_device_id qcom_pas_of_match[] = {
 	{ .compatible = "qcom,sm8350-mpss-pas", .data = &mpss_resource_init },
 	{ .compatible = "qcom,sm7435-adsp-pas", .data = &sm8350_adsp_resource },
 	{ .compatible = "qcom,sm7435-cdsp-pas", .data = &sm6350_cdsp_resource },
+	{ .compatible = "qcom,sm7435-mpss-pas", .data = &sm8450_mpss_resource },
 	{ .compatible = "qcom,sm7435-wpss-pas", .data = &sc7280_wpss_resource },
 	{ .compatible = "qcom,sm8450-adsp-pas", .data = &sm8350_adsp_resource },
 	{ .compatible = "qcom,sm8450-cdsp-pas", .data = &sm8350_cdsp_resource },
