@@ -24,6 +24,22 @@
 		serial1 = &uart11;
 	};
 
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/* The vendor allocates this at runtime; any free RAM will do */
+		rmtfs_mem: rmtfs@9cb00000 {
+			compatible = "qcom,rmtfs-mem";
+			reg = <0x0 0x9cb00000 0x0 0x800000>;
+			no-map;
+
+			/* The modem protects the region itself, so no vmid here */
+			qcom,client-id = <1>;
+		};
+	};
+
 	gpio-keys {
 		compatible = "gpio-keys";
 		pinctrl-0 = <&vol_up_default>;
@@ -369,12 +385,17 @@
 
 
 &pmk8350_rtc {
-	allow-set-time;
+	/* Read-only for the OS: writes are refused by the SPMI arbiter */
 	status = "okay";
 };
 
 &remoteproc_adsp {
 	firmware-name = "qcom/sm7435/xiaomi/ruan/adsp.mdt";
+	status = "okay";
+};
+
+&remoteproc_mpss {
+	firmware-name = "qcom/sm7435/xiaomi/ruan/modem.mdt";
 	status = "okay";
 };
 
