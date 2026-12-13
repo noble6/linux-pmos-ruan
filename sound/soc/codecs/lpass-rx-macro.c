@@ -641,6 +641,7 @@ struct rx_macro {
 	int comp_enabled[RX_MACRO_COMP_MAX];
 	/* Main path clock users count */
 	int main_clk_users[INTERP_MAX];
+	bool playback_unmuted;
 	int rx_port_value[RX_MACRO_PORTS_MAX];
 	u16 prim_int_users[INTERP_MAX];
 	int rx_mclk_users;
@@ -1913,6 +1914,8 @@ static int rx_macro_digital_mute(struct snd_soc_dai *dai, int mute, int stream)
 	if (stream != SNDRV_PCM_STREAM_PLAYBACK)
 		return 0;
 
+	rx->playback_unmuted = !mute;
+
 	for (j = 0; j < INTERP_MAX; j++) {
 		reg = CDC_RX_RXn_RX_PATH_CTL(rx, j);
 		mix_reg = CDC_RX_RXn_RX_PATH_MIX_CTL(rx, j);
@@ -2156,6 +2159,16 @@ static int rx_macro_enable_main_path(struct snd_soc_dapm_widget *w,
 	case SND_SOC_DAPM_POST_PMU:
 		snd_soc_component_write(component, gain_reg,
 			snd_soc_component_read(component, gain_reg));
+		/*
+		 * The DAI unmute only covers paths routed when the stream
+		 * started. A path routed while playback is already running
+		 * has to start its clock and drop the PGA mute here.
+		 */
+		if (rx->playback_unmuted)
+			snd_soc_component_update_bits(component, reg,
+						      CDC_RX_PATH_CLK_EN_MASK |
+						      CDC_RX_PATH_PGA_MUTE_MASK,
+						      CDC_RX_PATH_CLK_ENABLE);
 		break;
 	case SND_SOC_DAPM_POST_PMD:
 		rx_macro_enable_interp_clk(component, event, w->shift);
