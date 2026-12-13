@@ -2816,6 +2816,8 @@ static int wcd937x_bind(struct device *dev)
 		goto err_remove_link3;
 	}
 
+	wcd937x->sdw_priv[AIF1_PB]->intr_regmap = wcd937x->regmap;
+	wcd937x->sdw_priv[AIF1_CAP]->intr_regmap = wcd937x->regmap;
 	wcd937x->sdw_priv[AIF1_PB]->slave_irq = wcd937x->virq;
 	wcd937x->sdw_priv[AIF1_CAP]->slave_irq = wcd937x->virq;
 

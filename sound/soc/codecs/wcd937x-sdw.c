@@ -122,9 +122,29 @@ static int wcd9370_interrupt_callback(struct sdw_slave *slave,
 				      struct sdw_slave_intr_status *status)
 {
 	struct wcd937x_sdw_priv *wcd = dev_get_drvdata(&slave->dev);
+	struct regmap *regmap;
+	u32 sts1, sts2, sts3;
 
-	return wcd_interrupt_callback(slave, wcd->slave_irq, WCD937X_DIGITAL_INTR_STATUS_0,
-				WCD937X_DIGITAL_INTR_STATUS_1, WCD937X_DIGITAL_INTR_STATUS_2);
+	/* Not bound to the codec yet: nothing can handle the interrupt */
+	if (!wcd->slave_irq)
+		return IRQ_HANDLED;
+
+	/*
+	 * Only the TX device has a register map. The RX device can raise
+	 * the alert as well, so always read the status through the codec.
+	 */
+	regmap = wcd->intr_regmap;
+	if (!regmap)
+		return IRQ_HANDLED;
+
+	do {
+		handle_nested_irq(irq_find_mapping(wcd->slave_irq, 0));
+		regmap_read(regmap, WCD937X_DIGITAL_INTR_STATUS_0, &sts1);
+		regmap_read(regmap, WCD937X_DIGITAL_INTR_STATUS_1, &sts2);
+		regmap_read(regmap, WCD937X_DIGITAL_INTR_STATUS_2, &sts3);
+	} while (sts1 || sts2 || sts3);
+
+	return IRQ_HANDLED;
 }
 
 static const struct reg_default wcd937x_defaults[] = {

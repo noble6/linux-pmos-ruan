@@ -523,6 +523,8 @@ struct wcd937x_sdw_priv {
 	struct wcd937x_priv *wcd937x;
 	struct irq_domain *slave_irq;
 	struct regmap *regmap;
+	/* codec register map (TX device), for interrupts raised by either device */
+	struct regmap *intr_regmap;
 };
 
 #if IS_ENABLED(CONFIG_SND_SOC_WCD937X_SDW)
