@@ -68,9 +68,30 @@ switch() {
 	exec switch_root /newroot /sbin/init
 }
 
+# ruan.root=PARTLABEL: boot the root filesystem installed on that partition
+# (flashed installs); without it, wait for one sent over USB (RAM boots).
+root=$(sed -n 's/.*ruan.root=\([^ ]*\).*/\1/p' /proc/cmdline)
+if [ -n "$root" ]; then
+	dev=
+	for i in $(seq 30); do
+		for b in /sys/class/block/*; do
+			grep -qx "PARTNAME=$root" $b/uevent 2>/dev/null && dev=/dev/${b##*/}
+		done
+		[ -n "$dev" ] && [ -e "$dev" ] && break
+		sleep 1
+	done
+	mkdir -p /newroot
+	if [ -n "$dev" ] && mount -t ext4 -o noatime $dev /newroot && [ -x /newroot/sbin/init ]; then
+		touch /newroot/.switch
+	else
+		echo "ruan: no root filesystem on $root, waiting for USB" > /dev/kmsg
+		umount /newroot 2>/dev/null
+	fi
+fi
+
 while true; do
-	sleep 5
 	[ -e /newroot/.switch ] && switch
+	sleep 5
 	n=$((n + 5))
 	echo "ruan: alive ${n}s, $(grep MemTotal /proc/meminfo), udc $(cat /sys/class/udc/*/state 2>/dev/null)" > /dev/kmsg
 	if [ -n "$limit" ] && [ $n -ge $limit ] && ! grep -q configured /sys/class/udc/*/state 2>/dev/null; then
