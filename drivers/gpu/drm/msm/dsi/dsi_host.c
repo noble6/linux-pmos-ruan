@@ -199,6 +199,18 @@ static inline void dsi_write(struct msm_dsi_host *msm_host, u32 reg, u32 data)
 	writel(data, msm_host->ctrl_base + reg);
 }
 
+/* Video timing double buffering, DSI 6G v2.2 and later */
+#define REG_DSI_TIMING_FLUSH	(0x1e4 - DSI_6G_REG_SHIFT)
+#define REG_DSI_TIMING_DB_MODE	(0x1e8 - DSI_6G_REG_SHIFT)
+
+static bool dsi_host_has_timing_db(struct msm_dsi_host *msm_host)
+{
+	const struct msm_dsi_cfg_handler *cfg_hnd = msm_host->cfg_hnd;
+
+	return cfg_hnd->major == MSM_DSI_VER_MAJOR_6G &&
+	       cfg_hnd->minor >= MSM_DSI_6G_VER_MINOR_V2_2_1;
+}
+
 static const struct msm_dsi_cfg_handler *
 dsi_get_config(struct msm_dsi_host *msm_host)
 {
@@ -808,6 +820,41 @@ static bool msm_dsi_host_version_geq(struct msm_dsi_host *msm_host,
 	       msm_host->cfg_hnd->minor >= minor);
 }
 
+/*
+ * Change only the vertical total of a running video mode stream, as used by
+ * panels whose refresh rate is set by the vertical front porch. The new
+ * value is double buffered and takes effect at the next frame boundary.
+ */
+int msm_dsi_host_update_vtotal(struct mipi_dsi_host *host,
+			       const struct drm_display_mode *mode)
+{
+	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
+	u32 total;
+
+	if (!msm_host->mode || !msm_host->power_on ||
+	    !(msm_host->mode_flags & MIPI_DSI_MODE_VIDEO) ||
+	    !dsi_host_has_timing_db(msm_host))
+		return -EINVAL;
+
+	if (mode->clock != msm_host->mode->clock ||
+	    mode->htotal != msm_host->mode->htotal ||
+	    mode->vdisplay != msm_host->mode->vdisplay ||
+	    mode->vtotal - mode->vsync_start !=
+	    msm_host->mode->vtotal - msm_host->mode->vsync_start)
+		return -EINVAL;
+
+	drm_mode_copy(msm_host->mode, mode);
+
+	total = dsi_read(msm_host, REG_DSI_TOTAL) & ~DSI_TOTAL_V_TOTAL__MASK;
+	total |= DSI_TOTAL_V_TOTAL(mode->vtotal - 1);
+
+	dsi_write(msm_host, REG_DSI_TIMING_DB_MODE, 1);
+	dsi_write(msm_host, REG_DSI_TOTAL, total);
+	dsi_write(msm_host, REG_DSI_TIMING_FLUSH, 1);
+
+	return 0;
+}
+
 bool msm_dsi_host_is_wide_bus_enabled(struct mipi_dsi_host *host)
 {
 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
@@ -1008,6 +1055,10 @@ static void dsi_timing_setup(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
 	u32 hdisplay = mode->hdisplay;
 	u32 wc;
 	int ret;
+
+	/* a dynamic refresh rate update may have left double buffering on */
+	if (dsi_host_has_timing_db(msm_host))
+		dsi_write(msm_host, REG_DSI_TIMING_DB_MODE, 0);
 	bool wide_bus_enabled = msm_dsi_host_is_wide_bus_enabled(&msm_host->base);
 
 	DBG("");
