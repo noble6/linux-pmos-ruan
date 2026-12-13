@@ -101,6 +101,8 @@ struct wcd937x_priv {
 	int aux_pdm_wd_int;
 	bool comp1_enable;
 	bool comp2_enable;
+	/* AUX output drives speaker amplifier inputs: keep the PA in HP mode */
+	bool aux_hp_mode;
 
 	struct gpio_desc *us_euro_gpio;
 	struct gpio_desc *reset_gpio;
@@ -547,9 +549,14 @@ static int wcd937x_codec_aux_dac_event(struct snd_soc_dapm_widget *w,
 		snd_soc_component_update_bits(component,
 					      WCD937X_DIGITAL_CDC_ANA_CLK_CTL,
 					      BIT(2), BIT(2));
-		snd_soc_component_update_bits(component,
-					      WCD937X_AUX_AUXPA,
-					      BIT(4), BIT(4));
+		if (wcd937x->aux_hp_mode)
+			snd_soc_component_update_bits(component,
+						      WCD937X_DIGITAL_CDC_PATH_MODE,
+						      BIT(6), 0);
+		else
+			snd_soc_component_update_bits(component,
+						      WCD937X_AUX_AUXPA,
+						      BIT(4), BIT(4));
 		snd_soc_component_update_bits(component,
 					      WCD937X_DIGITAL_CDC_DIG_CLK_CTL,
 					      BIT(2), BIT(2));
@@ -2927,6 +2934,8 @@ static int wcd937x_probe(struct platform_device *pdev)
 					     wcd937x_supplies);
 	if (ret)
 		return dev_err_probe(dev, ret, "Failed to get and enable supplies\n");
+
+	wcd937x->aux_hp_mode = of_property_read_bool(dev->of_node, "qcom,aux-hp-mode");
 
 	ret = wcd_dt_parse_micbias_info(&wcd937x->common);
 	if (ret)
