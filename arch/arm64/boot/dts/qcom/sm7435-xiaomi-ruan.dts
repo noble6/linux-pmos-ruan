@@ -5,6 +5,7 @@
 
 /dts-v1/;
 
+#include <dt-bindings/firmware/qcom,scm.h>
 #include <dt-bindings/leds/common.h>
 #include <dt-bindings/regulator/qcom,rpmh-regulator.h>
 #include <dt-bindings/sound/qcom,q6dsp-lpass-ports.h>
@@ -36,8 +37,9 @@
 			reg = <0x0 0x9cb00000 0x0 0x800000>;
 			no-map;
 
-			/* The modem protects the region itself, so no vmid here */
+			/* handed to the modem the way the vendor sharedmem driver does */
 			qcom,client-id = <1>;
+			qcom,vmid = <QCOM_SCM_VMID_MSS_MSA>;
 		};
 	};
 
@@ -654,4 +656,15 @@
 
 		max-speed = <3200000>;
 	};
+};
+
+&ipa {
+	/*
+	 * The AP loads the GSI firmware from the root filesystem, so the
+	 * early probe fails; ruan-modem binds the driver again later.
+	 */
+	qcom,gsi-loader = "self";
+	memory-region = <&ipa_fw_mem>;
+	firmware-name = "qcom/sm7435/xiaomi/ruan/ipa_fws.mdt";
+	status = "okay";
 };
