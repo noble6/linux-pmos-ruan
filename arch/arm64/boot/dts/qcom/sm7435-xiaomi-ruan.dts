@@ -55,6 +55,14 @@
 		};
 	};
 
+	lid-switch {
+		compatible = "xiaomi,hall-lid";
+		interrupts-extended = <&hall_lid_in 0 IRQ_TYPE_EDGE_RISING>,
+				      <&hall_lid_in 1 IRQ_TYPE_EDGE_RISING>;
+		interrupt-names = "open", "close";
+		gpios = <&tlmm 65 GPIO_ACTIVE_LOW>;
+	};
+
 	pmic-glink {
 		compatible = "qcom,sm7435-pmic-glink", "qcom,pmic-glink";
 		#address-cells = <1>;
@@ -611,5 +619,14 @@
 		vddrfa2p2-supply = <&vreg_s9b>;
 
 		max-speed = <3200000>;
+	};
+};
+
+&{/smp2p-adsp} {
+	/* the ADSP reports the lid hall sensor here */
+	hall_lid_in: mi-hall-lid {
+		qcom,entry-name = "mi_hall_lid";
+		interrupt-controller;
+		#interrupt-cells = <2>;
 	};
 };
