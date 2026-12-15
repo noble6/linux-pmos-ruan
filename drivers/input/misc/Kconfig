@@ -201,6 +201,18 @@ config INPUT_PF1550_ONKEY
 	  To compile this driver as a module, choose M here. The module will be
 	  called pf1550-onkey.
 
+config INPUT_XIAOMI_HALL
+	tristate "Xiaomi tablet lid sensor"
+	depends on OF
+	depends on QCOM_SMP2P || COMPILE_TEST
+	help
+	  Say Y here to report the lid (keyboard cover) state of Xiaomi
+	  tablets such as the Redmi Pad Pro, which the audio DSP signals
+	  through SMP2P interrupts.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called xiaomi-hall.
+
 config INPUT_PM8941_PWRKEY
 	tristate "Qualcomm PM8941 power key support"
 	depends on MFD_SPMI_PMIC
