@@ -5,6 +5,7 @@
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 #include <linux/auxiliary_bus.h>
+#include <linux/debugfs.h>
 #include <linux/devm-helpers.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
@@ -339,6 +340,10 @@ struct qcom_battmgr {
 	 * firmware, as it then stops responding.
 	 */
 	struct mutex lock;
+
+	/* Xiaomi charger properties, see qcom_battmgr_xm_init() */
+	u32 xm_prop;
+	u32 xm_value;
 };
 
 static int qcom_battmgr_request(struct qcom_battmgr *battmgr, void *data, size_t len)
@@ -1569,6 +1574,64 @@ out_complete:
 	complete(&battmgr->ack);
 }
 
+/*
+ * Xiaomi firmware adds its own charger properties (adapter type, PD
+ * adapter verification, fast charge mode) behind two extra opcodes.
+ * Expose them in debugfs as a property index and its value, to study
+ * the fast charge handshake.
+ */
+#define BATTMGR_XM_PROPERTY_GET		0x50
+#define BATTMGR_XM_PROPERTY_SET		0x51
+
+static void qcom_battmgr_xm_callback(struct qcom_battmgr *battmgr,
+				     const struct qcom_battmgr_message *resp,
+				     size_t len)
+{
+	if (len < sizeof(resp->hdr) + sizeof(resp->intval)) {
+		battmgr->error = -ENODATA;
+	} else {
+		battmgr->error = le32_to_cpu(resp->intval.result) ? -EIO : 0;
+		battmgr->xm_value = le32_to_cpu(resp->intval.value);
+	}
+	complete(&battmgr->ack);
+}
+
+static int qcom_battmgr_xm_get(void *data, u64 *val)
+{
+	struct qcom_battmgr *battmgr = data;
+	int ret;
+
+	mutex_lock(&battmgr->lock);
+	ret = qcom_battmgr_request_property(battmgr, BATTMGR_XM_PROPERTY_GET,
+					    battmgr->xm_prop, 0);
+	*val = battmgr->xm_value;
+	mutex_unlock(&battmgr->lock);
+	return ret;
+}
+
+static int qcom_battmgr_xm_set(void *data, u64 val)
+{
+	struct qcom_battmgr *battmgr = data;
+	int ret;
+
+	mutex_lock(&battmgr->lock);
+	ret = qcom_battmgr_request_property(battmgr, BATTMGR_XM_PROPERTY_SET,
+					    battmgr->xm_prop, val);
+	mutex_unlock(&battmgr->lock);
+	return ret;
+}
+DEFINE_DEBUGFS_ATTRIBUTE(qcom_battmgr_xm_fops, qcom_battmgr_xm_get,
+			 qcom_battmgr_xm_set, "%llu\n");
+
+static void qcom_battmgr_xm_init(struct qcom_battmgr *battmgr)
+{
+	struct dentry *dir = debugfs_create_dir("qcom_battmgr", NULL);
+
+	debugfs_create_u32("xm_prop", 0600, dir, &battmgr->xm_prop);
+	debugfs_create_file_unsafe("xm_value", 0600, dir, battmgr,
+				   &qcom_battmgr_xm_fops);
+}
+
 static void qcom_battmgr_callback(const void *data, size_t len, void *priv)
 {
 	const struct pmic_glink_hdr *hdr = data;
@@ -1577,6 +1640,8 @@ static void qcom_battmgr_callback(const void *data, size_t len, void *priv)
 
 	if (opcode == BATTMGR_NOTIFICATION)
 		qcom_battmgr_notification(battmgr, data, len);
+	else if (opcode == BATTMGR_XM_PROPERTY_GET || opcode == BATTMGR_XM_PROPERTY_SET)
+		qcom_battmgr_xm_callback(battmgr, data, len);
 	else if (battmgr->variant == QCOM_BATTMGR_SC8280XP ||
 		 battmgr->variant == QCOM_BATTMGR_X1E80100)
 		qcom_battmgr_sc8280xp_callback(battmgr, data, len);
@@ -1724,6 +1789,7 @@ static int qcom_battmgr_probe(struct auxiliary_device *adev,
 		return PTR_ERR(battmgr->client);
 
 	pmic_glink_client_register(battmgr->client);
+	qcom_battmgr_xm_init(battmgr);
 
 	return 0;
 }
