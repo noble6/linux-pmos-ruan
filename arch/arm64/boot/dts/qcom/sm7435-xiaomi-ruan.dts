@@ -43,7 +43,7 @@
 
 	gpio-keys {
 		compatible = "gpio-keys";
-		pinctrl-0 = <&vol_up_default>;
+		pinctrl-0 = <&vol_up_default>, <&lid_hall_default>;
 		pinctrl-names = "default";
 
 		key-volume-up {
@@ -54,14 +54,16 @@
 			linux,can-disable;
 			wakeup-source;
 		};
-	};
 
-	lid-switch {
-		compatible = "xiaomi,hall-lid";
-		interrupts-extended = <&hall_lid_in 0 IRQ_TYPE_EDGE_RISING>,
-				      <&hall_lid_in 1 IRQ_TYPE_EDGE_RISING>;
-		interrupt-names = "open", "close";
-		gpios = <&tlmm 65 GPIO_ACTIVE_LOW>;
+		/* hall sensor under the keyboard cover magnet, low when closed */
+		switch-lid {
+			label = "Lid";
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_LID>;
+			gpios = <&tlmm 65 GPIO_ACTIVE_LOW>;
+			debounce-interval = <50>;
+			wakeup-source;
+		};
 	};
 
 	pmic-glink {
@@ -330,6 +332,14 @@
 
 &tlmm {
 	gpio-reserved-ranges = <2 2>;
+
+	lid_hall_default: lid-hall-default-state {
+		pins = "gpio65";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
 
 	bt_en_default: bt-en-default-state {
 		pins = "gpio35";
@@ -643,14 +653,5 @@
 		vddrfa2p2-supply = <&vreg_s9b>;
 
 		max-speed = <3200000>;
-	};
-};
-
-&{/smp2p-adsp} {
-	/* the ADSP reports the lid hall sensor here */
-	hall_lid_in: mi-hall-lid {
-		qcom,entry-name = "mi_hall_lid";
-		interrupt-controller;
-		#interrupt-cells = <2>;
 	};
 };
