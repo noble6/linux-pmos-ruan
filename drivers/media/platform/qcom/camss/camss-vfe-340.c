@@ -14,6 +14,11 @@
 #include "camss.h"
 #include "camss-vfe.h"
 
+static inline u32 vfe_bus_base(struct vfe_device *vfe)
+{
+	return vfe->camss->res->version == CAMSS_7435 ? 0x1800 : 0xa00;
+}
+
 #define TFE_GLOBAL_RESET_CMD				(0x014)
 #define		TFE_GLOBAL_RESET_CMD_CORE	BIT(0)
 
@@ -30,7 +35,8 @@
 
 #define TFE_IRQ_STATUS_0				(0x04c)
 
-#define BUS_REG(a)					(0xa00 + (a))
+/* The write bus moved from 0xa00 (TFE 530) to 0x1800 (TFE 640) */
+#define BUS_REG(a)					(vfe_bus_base(vfe) + (a))
 
 #define TFE_BUS_IRQ_MASK_0				BUS_REG(0x18)
 #define		TFE_BUS_IRQ_MASK_RUP_DONE_MASK	GENMASK(3, 0)
@@ -64,6 +70,7 @@
 #define TFE_BUS_IMAGE_CFG_2(c)				BUS_REG(0x214 + (c) * 0x100)
 #define		TFE_BUS_IMAGE_CFG_2_DEFAULT	0xffff
 #define TFE_BUS_PACKER_CFG(c)				BUS_REG(0x218 + (c) * 0x100)
+#define		TFE_BUS_PACKER_CFG_FMT_PLAIN128	0x0
 #define		TFE_BUS_PACKER_CFG_FMT_PLAIN8	0x1
 #define		TFE_BUS_PACKER_CFG_FMT_PLAIN64	0xa
 #define		TFE_BUS_PACKER_CFG_FMT_MIPI10	0xc
@@ -316,7 +323,10 @@ static void vfe_wm_start(struct vfe_device *vfe, u8 wm, struct vfe_line *line)
 		writel_relaxed(TFE_BUS_IMAGE_CFG_2_DEFAULT,
 			       vfe->base + TFE_BUS_IMAGE_CFG_2(client));
 		writel_relaxed(stride * pix->height, vfe->base + TFE_BUS_FRAME_INCR(client));
-		writel_relaxed(TFE_BUS_PACKER_CFG_FMT_PLAIN64,
+		/* RDI writes whole bus words: 64 bit on TFE 530, 128 bit on TFE 640 */
+		writel_relaxed(vfe->camss->res->version == CAMSS_7435 ?
+			       TFE_BUS_PACKER_CFG_FMT_PLAIN128 :
+			       TFE_BUS_PACKER_CFG_FMT_PLAIN64,
 			       vfe->base + TFE_BUS_PACKER_CFG(client));
 		cfg |= TFE_BUS_CLIENT_CFG_MODE_FRAME;
 	}
