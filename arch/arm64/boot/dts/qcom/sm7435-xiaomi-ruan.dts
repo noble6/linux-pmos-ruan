@@ -376,6 +376,29 @@
 	};
 };
 
+&camss {
+	vdd-csiphy-0p9-supply = <&vreg_l5b>;
+	vdd-csiphy-1p2-supply = <&vreg_l16b>;
+
+	status = "okay";
+
+	ports {
+		port@1 {
+			camss_csiphy1_ep: endpoint {
+				data-lanes = <0 1 2 3>;
+				remote-endpoint = <&cam_rear_ep>;
+			};
+		};
+
+		port@2 {
+			camss_csiphy2_ep: endpoint {
+				data-lanes = <0 1>;
+				remote-endpoint = <&cam_front_ep>;
+			};
+		};
+	};
+};
+
 &cci0 {
 	status = "okay";
 };
@@ -409,6 +432,7 @@
 			cam_rear_ep: endpoint {
 				data-lanes = <1 2 3 4>;
 				link-frequencies = /bits/ 64 <336000000 207000000>;
+				remote-endpoint = <&camss_csiphy1_ep>;
 			};
 		};
 	};
@@ -438,6 +462,7 @@
 			cam_front_ep: endpoint {
 				data-lanes = <1 2>;
 				link-frequencies = /bits/ 64 <720000000 360000000>;
+				remote-endpoint = <&camss_csiphy2_ep>;
 			};
 		};
 	};
