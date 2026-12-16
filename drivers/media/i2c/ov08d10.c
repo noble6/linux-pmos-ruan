@@ -969,10 +969,11 @@ static int ov08d10_init_controls(struct ov08d10 *ov08d10)
 	s64 h_blank;
 	s64 pixel_rate_max;
 	const struct ov08d10_mode *mode;
+	struct v4l2_fwnode_device_properties props;
 	int ret;
 
 	ctrl_hdlr = &ov08d10->ctrl_handler;
-	ret = v4l2_ctrl_handler_init(ctrl_hdlr, 8);
+	ret = v4l2_ctrl_handler_init(ctrl_hdlr, 10);
 	if (ret)
 		return ret;
 
@@ -1043,12 +1044,24 @@ static int ov08d10_init_controls(struct ov08d10 *ov08d10)
 	if (ov08d10->vflip)
 		ov08d10->vflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
 
-	if (ctrl_hdlr->error)
-		return ctrl_hdlr->error;
+	ret = v4l2_fwnode_device_parse(ov08d10->dev, &props);
+	if (ret)
+		goto err_free;
+
+	v4l2_ctrl_new_fwnode_properties(ctrl_hdlr, &ov08d10_ctrl_ops, &props);
+
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		goto err_free;
+	}
 
 	ov08d10->sd.ctrl_handler = ctrl_hdlr;
 
 	return 0;
+
+err_free:
+	v4l2_ctrl_handler_free(ctrl_hdlr);
+	return ret;
 }
 
 static void ov08d10_update_pad_format(struct ov08d10 *ov08d10,
