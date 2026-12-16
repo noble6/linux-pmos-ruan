@@ -425,7 +425,7 @@
 		avdd-supply = <&vreg_l28b>;
 		dvdd-supply = <&vreg_l15b>;
 
-		rotation = <90>;
+		rotation = <270>;
 		orientation = <1>;
 
 		port {
