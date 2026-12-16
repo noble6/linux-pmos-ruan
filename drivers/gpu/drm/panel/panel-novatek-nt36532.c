@@ -227,17 +227,14 @@ static void nt36532_reset(struct nt36532 *ctx)
 	usleep_range(10000, 11000);
 }
 
-static int nt36532_prepare(struct drm_panel *panel)
+static int nt36532_init(struct nt36532 *ctx)
 {
-	struct nt36532 *ctx = to_nt36532(panel);
 	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
 	struct drm_dsc_picture_parameter_set pps;
 	const u8 *p = ctx->desc->init, *end = p + ctx->desc->init_len;
 	int sent = 0;
 
 	nt36532_reset(ctx);
-
-	ctx->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
 
 	while (p < end && !dsi_ctx.accum_err) {
 		u8 wait = p[0], len = p[1];
@@ -253,13 +250,33 @@ static int nt36532_prepare(struct drm_panel *panel)
 	drm_dsc_pps_payload_pack(&pps, &ctx->dsc);
 	mipi_dsi_picture_parameter_set_multi(&dsi_ctx, &pps);
 
-	if (dsi_ctx.accum_err) {
+	if (dsi_ctx.accum_err)
 		dev_err(&ctx->dsi->dev, "init failed: %d after %d commands\n",
 			dsi_ctx.accum_err, sent);
-		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
-	}
 
 	return dsi_ctx.accum_err;
+}
+
+static int nt36532_prepare(struct drm_panel *panel)
+{
+	struct nt36532 *ctx = to_nt36532(panel);
+	int tries = 3, ret;
+
+	ctx->dsi->mode_flags |= MIPI_DSI_MODE_LPM;
+
+	/*
+	 * The first command after boot occasionally times out. The panel is
+	 * then left uninitialised, and so is the touch controller inside it,
+	 * until the next power cycle: reset it and start over.
+	 */
+	do {
+		ret = nt36532_init(ctx);
+	} while (ret && --tries);
+
+	if (ret)
+		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
+
+	return ret;
 }
 
 static int nt36532_unprepare(struct drm_panel *panel)
