@@ -227,6 +227,20 @@
 			regulator-max-microvolt = <2210000>;
 		};
 
+		vreg_l15b: ldo15 {
+			regulator-name = "vreg_l15b";
+			regulator-min-microvolt = <1200000>;
+			regulator-max-microvolt = <1200000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l28b: ldo28 {
+			regulator-name = "vreg_l28b";
+			regulator-min-microvolt = <2800000>;
+			regulator-max-microvolt = <2800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
 		vreg_l22b: ldo22 {
 			regulator-name = "vreg_l22b";
 			regulator-min-microvolt = <1800000>;
@@ -314,6 +328,13 @@
 		compatible = "qcom,pm6150l-rpmh-regulators";
 		qcom,pmic-id = "e";
 
+		vreg_l1e: ldo1 {
+			regulator-name = "vreg_l1e";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
 		vreg_s8e: smps8 {
 			regulator-name = "vreg_s8e";
 			regulator-min-microvolt = <1816000>;
@@ -355,8 +376,107 @@
 	};
 };
 
+&cci0 {
+	status = "okay";
+};
+
+&cci0_i2c0 {
+	/*
+	 * Rear: Xiaomi fits either an AAC module (GC08A3) or an OFilm module
+	 * (OV13B10), both at 0x10. This describes the GC08A3; for the OFilm
+	 * module use "ovti,ov13b10", a 19.2 MHz clock and a 560 MHz link.
+	 */
+	cam_rear: camera@10 {
+		compatible = "galaxycore,gc08a3";
+		reg = <0x10>;
+
+		clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clock-rates = <24000000>;
+
+		reset-gpios = <&tlmm 44 GPIO_ACTIVE_LOW>;
+		pinctrl-0 = <&cam_rear_default>;
+		pinctrl-names = "default";
+
+		dovdd-supply = <&vreg_l1e>;
+		avdd-supply = <&vreg_l28b>;
+		dvdd-supply = <&vreg_l15b>;
+
+		rotation = <90>;
+		orientation = <1>;
+
+		port {
+			cam_rear_ep: endpoint {
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64 <336000000 207000000>;
+			};
+		};
+	};
+};
+
+&cci0_i2c1 {
+	cam_front: camera@10 {
+		compatible = "ovti,ov08d10";
+		reg = <0x10>;
+
+		clocks = <&camcc CAM_CC_MCLK1_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK1_CLK>;
+		assigned-clock-rates = <19200000>;
+
+		reset-gpios = <&tlmm 45 GPIO_ACTIVE_LOW>;
+		pinctrl-0 = <&cam_front_default>;
+		pinctrl-names = "default";
+
+		dovdd-supply = <&vreg_l1e>;
+		avdd-supply = <&vreg_l28b>;
+		dvdd-supply = <&vreg_l15b>;
+
+		rotation = <270>;
+		orientation = <0>;
+
+		port {
+			cam_front_ep: endpoint {
+				data-lanes = <1 2>;
+				link-frequencies = /bits/ 64 <720000000 360000000>;
+			};
+		};
+	};
+};
+
 &tlmm {
 	gpio-reserved-ranges = <2 2>;
+
+	cam_rear_default: cam-rear-default-state {
+		mclk-pins {
+			pins = "gpio39";
+			function = "cam_mclk";
+			drive-strength = <6>;
+			bias-disable;
+		};
+
+		reset-pins {
+			pins = "gpio44";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+
+	cam_front_default: cam-front-default-state {
+		mclk-pins {
+			pins = "gpio40";
+			function = "cam_mclk";
+			drive-strength = <6>;
+			bias-disable;
+		};
+
+		reset-pins {
+			pins = "gpio45";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
 
 	lid_hall_default: lid-hall-default-state {
 		pins = "gpio65";
