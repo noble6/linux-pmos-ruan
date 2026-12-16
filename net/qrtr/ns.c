@@ -5,6 +5,7 @@
  * Copyright (c) 2020, Linaro Ltd.
  */
 
+#include <linux/delay.h>
 #include <linux/module.h>
 #include <linux/qrtr.h>
 #include <linux/workqueue.h>
@@ -224,16 +225,25 @@ static int announce_servers(struct sockaddr_qrtr *sq)
 	if (!node)
 		return 0;
 
-	/* Announce the list of servers registered in this node */
+	/*
+	 * Announce the list of servers registered in this node. A remote
+	 * that just said hello may not take messages yet: retry a little,
+	 * and never let one failure hide the servers after it, or the
+	 * remote waits forever for a service it was never told about.
+	 */
 	xa_for_each(&node->servers, index, srv) {
-		ret = service_announce_new(sq, srv);
-		if (ret < 0) {
-			if (ret == -ENODEV)
-				continue;
+		int tries = 50;
 
-			pr_err("failed to announce new service\n");
-			return ret;
-		}
+		do {
+			ret = service_announce_new(sq, srv);
+			if (ret != -EAGAIN && ret != -EBUSY && ret != -ENOMEM)
+				break;
+			msleep(20);
+		} while (--tries);
+
+		if (ret < 0 && ret != -ENODEV)
+			pr_err("failed to announce service %u:%u to %u: %d\n",
+			       srv->service, srv->instance, sq->sq_node, ret);
 	}
 	return 0;
 }
