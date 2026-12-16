@@ -303,8 +303,8 @@ static int cci_run_queue(struct cci *cci, u8 master, u8 queue)
 					 CCI_TIMEOUT)) {
 		dev_err(cci->dev, "master %d queue %d timeout\n",
 			master, queue);
-		cci_reset(cci);
-		return -ETIMEDOUT;
+		/* the reset recovers a stalled queue: let the core retry */
+		return cci_reset(cci) ? -ETIMEDOUT : -EAGAIN;
 	}
 
 	return cci->master[master].status;
@@ -539,6 +539,7 @@ static int cci_probe(struct platform_device *pdev)
 		master = &cci->master[idx];
 		master->adap.quirks = &cci->data->quirks;
 		master->adap.algo = &cci_algo;
+		master->adap.retries = 2;
 		master->adap.dev.parent = dev;
 		master->adap.dev.of_node = of_node_get(child);
 		ret = devm_add_action_or_reset(dev, cci_put_of_node, child);
