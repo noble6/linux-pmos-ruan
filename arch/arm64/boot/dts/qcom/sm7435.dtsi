@@ -6,6 +6,7 @@
 
 #include <dt-bindings/clock/qcom,sm7435-gpucc.h>
 #include <dt-bindings/clock/qcom,rpmh.h>
+#include <dt-bindings/clock/qcom,sm7435-camcc.h>
 #include <dt-bindings/clock/qcom,sm7435-dispcc.h>
 #include <dt-bindings/clock/qcom,sm7435-gcc.h>
 #include <dt-bindings/dma/qcom-gpi.h>
@@ -1589,6 +1590,20 @@
 				clock-names = "iface", "ref";
 				status = "disabled";
 			};
+		};
+
+		camcc: clock-controller@ade0000 {
+			compatible = "qcom,sm7435-camcc";
+			reg = <0x0 0x0ade0000 0x0 0x20000>;
+			clocks = <&rpmhcc RPMH_CXO_CLK>;
+			clock-names = "bi_tcxo";
+			power-domains = <&rpmhpd RPMHPD_CX>,
+					<&rpmhpd RPMHPD_MX>;
+			required-opps = <&rpmhpd_opp_low_svs>,
+					<&rpmhpd_opp_low_svs>;
+			#clock-cells = <1>;
+			#reset-cells = <1>;
+			#power-domain-cells = <1>;
 		};
 
 		dispcc: clock-controller@af00000 {

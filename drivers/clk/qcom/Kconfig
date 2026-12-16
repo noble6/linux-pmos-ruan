@@ -1410,6 +1410,14 @@ config SM_CAMCC_MILOS
 	  Support for the camera clock controller on Milos devices.
 	  Say Y if you want to support camera devices and camera functionality.
 
+config SM_CAMCC_7435
+	tristate "SM7435 Camera Clock Controller"
+	depends on ARM64 || COMPILE_TEST
+	select SM_GCC_7435
+	help
+	  Support for the camera clock controller on SM7435 devices.
+	  Say Y if you want to support camera devices and camera functionality.
+
 config SM_CAMCC_8150
 	tristate "SM8150 Camera Clock Controller"
 	depends on ARM64 || COMPILE_TEST
