@@ -106,6 +106,10 @@ enum qcom_battmgr_variant {
 #define CHARGE_CTRL_END_THR_MAX		100
 #define CHARGE_CTRL_DELTA_SOC		5
 
+/* Xiaomi firmware opcodes for its own charger properties */
+#define BATTMGR_XM_PROPERTY_GET		0x50
+#define BATTMGR_XM_PROPERTY_SET		0x51
+
 struct qcom_battmgr_enable_request {
 	struct pmic_glink_hdr hdr;
 	__le32 battery_id;
@@ -1222,6 +1226,10 @@ static void qcom_battmgr_notification(struct qcom_battmgr *battmgr,
 	case NOTIF_WLS_PROPERTY:
 		power_supply_changed(battmgr->wls_psy);
 		break;
+	case BATTMGR_XM_PROPERTY_GET:
+		/* Xiaomi charger properties changed (adapter type, verification) */
+		power_supply_changed(battmgr->usb_psy);
+		break;
 	default:
 		dev_err(battmgr->dev, "unknown notification: %#x\n", notification);
 		break;
@@ -1580,8 +1588,6 @@ out_complete:
  * Expose them in debugfs as a property index and its value, to study
  * the fast charge handshake.
  */
-#define BATTMGR_XM_PROPERTY_GET		0x50
-#define BATTMGR_XM_PROPERTY_SET		0x51
 
 static void qcom_battmgr_xm_callback(struct qcom_battmgr *battmgr,
 				     const struct qcom_battmgr_message *resp,
