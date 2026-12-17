@@ -9,6 +9,7 @@
  */
 
 #include <linux/delay.h>
+#include <linux/devm-helpers.h>
 #include <linux/firmware.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
@@ -50,6 +51,9 @@ struct sia81xx {
 	u32 channel;
 	unsigned int chip_id;
 	int type;
+	struct delayed_work on_work;
+	bool wanted;
+	bool powered;
 };
 
 struct sipa_list {
@@ -258,25 +262,53 @@ static void sia81xx_power_off(struct sia81xx *sia)
 	gpiod_set_value_cansleep(sia->reset, 1);
 }
 
+/*
+ * The amplifiers take their input from the codec's EAR and AUX outputs.
+ * Switching them on together with that path pops at the first playback
+ * after boot, when PulseAudio probes the card with short opens. Wait for
+ * the path to settle first; a stream that is gone by then never powers
+ * the amplifiers at all.
+ */
+#define SIA81XX_ON_DELAY_MS	150
+
+static void sia81xx_on_work(struct work_struct *work)
+{
+	struct sia81xx *sia = container_of(work, struct sia81xx, on_work.work);
+
+	mutex_lock(&sia->lock);
+	if (sia->wanted && !sia->powered)
+		sia->powered = !sia81xx_power_on(sia);
+	mutex_unlock(&sia->lock);
+}
+
 static int sia81xx_drv_event(struct snd_soc_dapm_widget *w,
 			     struct snd_kcontrol *kcontrol, int event)
 {
 	struct snd_soc_component *component = snd_soc_dapm_to_component(w->dapm);
 	struct sia81xx *sia = snd_soc_component_get_drvdata(component);
-	int ret = 0;
 
-	mutex_lock(&sia->lock);
 	switch (event) {
 	case SND_SOC_DAPM_POST_PMU:
-		ret = sia81xx_power_on(sia);
+		mutex_lock(&sia->lock);
+		sia->wanted = true;
+		mutex_unlock(&sia->lock);
+		schedule_delayed_work(&sia->on_work,
+				      msecs_to_jiffies(SIA81XX_ON_DELAY_MS));
 		break;
 	case SND_SOC_DAPM_PRE_PMD:
-		sia81xx_power_off(sia);
+		mutex_lock(&sia->lock);
+		sia->wanted = false;
+		mutex_unlock(&sia->lock);
+		cancel_delayed_work_sync(&sia->on_work);
+		mutex_lock(&sia->lock);
+		if (sia->powered)
+			sia81xx_power_off(sia);
+		sia->powered = false;
+		mutex_unlock(&sia->lock);
 		break;
 	}
-	mutex_unlock(&sia->lock);
 
-	return ret;
+	return 0;
 }
 
 static const struct snd_soc_dapm_widget sia81xx_dapm_widgets[] = {
@@ -345,6 +377,10 @@ static int sia81xx_i2c_probe(struct i2c_client *client)
 	sia->type = (uintptr_t)device_get_match_data(dev);
 
 	ret = devm_add_action_or_reset(dev, sia81xx_release_fw, sia);
+	if (ret)
+		return ret;
+
+	ret = devm_delayed_work_autocancel(dev, &sia->on_work, sia81xx_on_work);
 	if (ret)
 		return ret;
 
