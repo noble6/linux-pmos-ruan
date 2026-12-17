@@ -45,7 +45,11 @@
 /* Analog gain controls from sensor */
 #define OV08D10_REG_ANALOG_GAIN		0x24
 #define	OV08D10_ANAL_GAIN_MIN		128
-#define	OV08D10_ANAL_GAIN_MAX		2047
+/*
+ * Above about 14x (register 0xe0) the sensor adds strong fixed column noise:
+ * vertical stripes in dim scenes. Leave the top of the range unused.
+ */
+#define	OV08D10_ANAL_GAIN_MAX		1792
 #define	OV08D10_ANAL_GAIN_STEP		1
 
 /* Digital gain controls from sensor */
