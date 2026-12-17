@@ -323,7 +323,7 @@ static int wcd937x_rx_clk_disable(struct snd_soc_component *component)
 	struct wcd937x_priv *wcd937x = snd_soc_component_get_drvdata(component);
 
 	if (!atomic_read(&wcd937x->rx_clk_cnt)) {
-		dev_err(component->dev, "clk already disabled\n");
+		dev_dbg(component->dev, "clk already disabled\n");
 		return 0;
 	}
 
