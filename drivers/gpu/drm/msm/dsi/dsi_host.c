@@ -1286,6 +1286,18 @@ static void dsi_wait4video_eng_busy(struct msm_dsi_host *msm_host)
 	if (!(data & DSI_STATUS0_VIDEO_MODE_ENGINE_BUSY))
 		return;
 
+	/*
+	 * Busy while the video engine has not been started yet: the state is
+	 * a leftover of the stream the bootloader was sending when its
+	 * interface was stopped mid frame. It never completes and blocks the
+	 * command DMA, so reset the controller instead of waiting for it.
+	 */
+	if (!(dsi_read(msm_host, REG_DSI_CTRL) & DSI_CTRL_VID_MODE_EN)) {
+		dev_info(&msm_host->pdev->dev, "resetting stale video engine state\n");
+		dsi_sw_reset(msm_host);
+		return;
+	}
+
 	if (msm_host->power_on && msm_host->enabled) {
 		dsi_wait4video_done(msm_host);
 		/* delay 4 ms to skip BLLP */
