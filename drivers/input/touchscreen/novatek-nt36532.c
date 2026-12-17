@@ -59,6 +59,7 @@ struct nt36532 {
 	struct work_struct fw_work;
 	struct mutex lock;	/* serialises firmware loads and irq state */
 	bool running;
+	bool identified;
 };
 
 struct nt36532_part {
@@ -397,6 +398,14 @@ static int nt36532_start(struct nt36532 *ts)
 		mutex_unlock(&ts->lock);
 		return 0;
 	}
+	if (!ts->identified) {
+		ret = nt36532_identify(ts);
+		if (ret) {
+			mutex_unlock(&ts->lock);
+			return ret;
+		}
+		ts->identified = true;
+	}
 	ret = nt36532_load_firmware(ts);
 	if (!ret) {
 		enable_irq(ts->spi->irq);
@@ -491,9 +500,15 @@ static int nt36532_probe(struct spi_device *spi)
 		return dev_err_probe(dev, ret, "reset failed\n");
 	msleep(11);
 
+	/*
+	 * When the bootloader leaves the display off (a power-on by the
+	 * charger) the chip does not answer until the panel is brought up.
+	 * As a panel follower, check again then instead of giving up.
+	 */
 	ret = nt36532_identify(ts);
-	if (ret)
+	if (ret && !(ret == -ENODEV && drm_is_panel_follower(dev)))
 		return ret;
+	ts->identified = !ret;
 
 	ts->input = devm_input_allocate_device(dev);
 	if (!ts->input)
