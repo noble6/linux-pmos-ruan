@@ -141,6 +141,10 @@
 		qcom,micbias2-microvolt = <2700000>;
 		qcom,micbias3-microvolt = <2700000>;
 
+		/* 3.5 mm jack: play/pause, volume up, volume down */
+		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000
+							   500000 500000 500000>;
+
 		/* the AUX output feeds the top speaker amplifiers */
 		qcom,aux-hp-mode;
 
