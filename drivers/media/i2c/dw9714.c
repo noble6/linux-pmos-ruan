@@ -5,6 +5,7 @@
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/module.h>
+#include <linux/of.h>
 #include <linux/pm_runtime.h>
 #include <linux/regulator/consumer.h>
 #include <media/v4l2-ctrls.h>
@@ -39,7 +40,9 @@ struct dw9714_device {
 	struct v4l2_subdev sd;
 	u16 current_val;
 	struct regulator *vcc;
+	struct regulator *vio;
 	struct gpio_desc *powerdown_gpio;
+	struct device_link *sensor_link;
 };
 
 static inline struct dw9714_device *to_dw9714_vcm(struct v4l2_ctrl *ctrl)
@@ -77,25 +80,49 @@ static int dw9714_t_focus_vcm(struct dw9714_device *dw9714_dev, u16 val)
 static int dw9714_set_ctrl(struct v4l2_ctrl *ctrl)
 {
 	struct dw9714_device *dev_vcm = to_dw9714_vcm(ctrl);
+	struct device *dev = dev_vcm->sd.dev;
+	int ret;
 
-	if (ctrl->id == V4L2_CID_FOCUS_ABSOLUTE)
-		return dw9714_t_focus_vcm(dev_vcm, ctrl->val);
+	if (ctrl->id != V4L2_CID_FOCUS_ABSOLUTE)
+		return -EINVAL;
 
-	return -EINVAL;
+	/* While powered down, keep the position for the next power up. */
+	if (!pm_runtime_get_if_in_use(dev)) {
+		dev_vcm->current_val = ctrl->val;
+		return 0;
+	}
+
+	ret = dw9714_t_focus_vcm(dev_vcm, ctrl->val);
+	pm_runtime_put(dev);
+
+	return ret;
 }
 
 static const struct v4l2_ctrl_ops dw9714_vcm_ctrl_ops = {
 	.s_ctrl = dw9714_set_ctrl,
 };
 
+/*
+ * The lens is powered while its sensor is (see dw9714_link_sensor()), not
+ * while the node is open: camera services keep it open all the time. Without
+ * a sensor link, fall back to powering it while open.
+ */
 static int dw9714_open(struct v4l2_subdev *sd, struct v4l2_subdev_fh *fh)
 {
+	struct dw9714_device *dw9714_dev = sd_to_dw9714_vcm(sd);
+
+	if (dw9714_dev->sensor_link)
+		return 0;
+
 	return pm_runtime_resume_and_get(sd->dev);
 }
 
 static int dw9714_close(struct v4l2_subdev *sd, struct v4l2_subdev_fh *fh)
 {
-	pm_runtime_put(sd->dev);
+	struct dw9714_device *dw9714_dev = sd_to_dw9714_vcm(sd);
+
+	if (!dw9714_dev->sensor_link)
+		pm_runtime_put(sd->dev);
 
 	return 0;
 }
@@ -143,9 +170,18 @@ static int dw9714_power_up(struct dw9714_device *dw9714_dev)
 {
 	int ret;
 
+	if (dw9714_dev->vio) {
+		ret = regulator_enable(dw9714_dev->vio);
+		if (ret)
+			return ret;
+	}
+
 	ret = regulator_enable(dw9714_dev->vcc);
-	if (ret)
+	if (ret) {
+		if (dw9714_dev->vio)
+			regulator_disable(dw9714_dev->vio);
 		return ret;
+	}
 
 	gpiod_set_value_cansleep(dw9714_dev->powerdown_gpio, 0);
 
@@ -156,9 +192,47 @@ static int dw9714_power_up(struct dw9714_device *dw9714_dev)
 
 static int dw9714_power_down(struct dw9714_device *dw9714_dev)
 {
+	int ret;
+
 	gpiod_set_value_cansleep(dw9714_dev->powerdown_gpio, 1);
 
-	return regulator_disable(dw9714_dev->vcc);
+	ret = regulator_disable(dw9714_dev->vcc);
+	if (dw9714_dev->vio)
+		regulator_disable(dw9714_dev->vio);
+
+	return ret;
+}
+
+/*
+ * Power the lens together with the sensor that names it in "lens-focus":
+ * the sensor becomes a runtime PM consumer of the lens.
+ */
+static int dw9714_link_sensor(struct dw9714_device *dw9714_dev,
+			      struct device *dev)
+{
+	struct device_node *np, *lens;
+	struct i2c_client *sensor;
+
+	for_each_node_with_property(np, "lens-focus") {
+		lens = of_parse_phandle(np, "lens-focus", 0);
+		of_node_put(lens);
+		if (lens != dev->of_node)
+			continue;
+
+		sensor = of_find_i2c_device_by_node(np);
+		of_node_put(np);
+		if (!sensor)
+			return -EPROBE_DEFER;
+
+		dw9714_dev->sensor_link =
+			device_link_add(&sensor->dev, dev,
+					DL_FLAG_STATELESS | DL_FLAG_PM_RUNTIME);
+		put_device(&sensor->dev);
+
+		return dw9714_dev->sensor_link ? 0 : -EINVAL;
+	}
+
+	return 0;
 }
 
 static int dw9714_probe(struct i2c_client *client)
@@ -174,6 +248,18 @@ static int dw9714_probe(struct i2c_client *client)
 	dw9714_dev->vcc = devm_regulator_get(&client->dev, "vcc");
 	if (IS_ERR(dw9714_dev->vcc))
 		return PTR_ERR(dw9714_dev->vcc);
+
+	dw9714_dev->vio = devm_regulator_get_optional(&client->dev, "vio");
+	if (IS_ERR(dw9714_dev->vio)) {
+		if (PTR_ERR(dw9714_dev->vio) != -ENODEV)
+			return PTR_ERR(dw9714_dev->vio);
+		dw9714_dev->vio = NULL;
+	}
+
+	rval = dw9714_link_sensor(dw9714_dev, &client->dev);
+	if (rval)
+		return dev_err_probe(&client->dev, rval,
+				     "could not link to the sensor\n");
 
 	dw9714_dev->powerdown_gpio = devm_gpiod_get_optional(&client->dev,
 							     "powerdown",
@@ -215,6 +301,8 @@ static int dw9714_probe(struct i2c_client *client)
 
 err_cleanup:
 	dw9714_power_down(dw9714_dev);
+	if (dw9714_dev->sensor_link)
+		device_link_del(dw9714_dev->sensor_link);
 	v4l2_ctrl_handler_free(&dw9714_dev->ctrls_vcm);
 	media_entity_cleanup(&dw9714_dev->sd.entity);
 
@@ -236,6 +324,8 @@ static void dw9714_remove(struct i2c_client *client)
 		}
 	}
 	pm_runtime_set_suspended(&client->dev);
+	if (dw9714_dev->sensor_link)
+		device_link_del(dw9714_dev->sensor_link);
 	dw9714_subdev_cleanup(dw9714_dev);
 }
 
