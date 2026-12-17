@@ -2004,10 +2004,13 @@ static int vfe_bpl_align_rdi(struct vfe_device *vfe)
 	int ret = 8;
 
 	switch (vfe->camss->res->version) {
+	case CAMSS_7435:
+		/* Line based RDI, padded for GPU import */
+		ret = 64;
+		break;
 	case CAMSS_6150:
 	case CAMSS_6350:
 	case CAMSS_7280:
-	case CAMSS_7435:
 	case CAMSS_8250:
 	case CAMSS_8280XP:
 	case CAMSS_8300:

@@ -287,6 +287,17 @@ static u32 vfe_packer_format(struct vfe_device *vfe, u32 pixelformat)
 	}
 }
 
+static const struct camss_format_info *vfe_rdi_format(struct vfe_line *line, u32 pixelformat)
+{
+	unsigned int i;
+
+	for (i = 0; i < line->video_out.nformats; i++)
+		if (line->video_out.formats[i].pixelformat == pixelformat)
+			return &line->video_out.formats[i];
+
+	return NULL;
+}
+
 static void vfe_wm_start(struct vfe_device *vfe, u8 wm, struct vfe_line *line)
 {
 	struct v4l2_pix_format_mplane *pix = &line->video_out.active_fmt.fmt.pix_mp;
@@ -316,6 +327,21 @@ static void vfe_wm_start(struct vfe_device *vfe, u8 wm, struct vfe_line *line)
 			       vfe->base + TFE_BUS_PACKER_CFG(client));
 
 		cfg |= TFE_BUS_CLIENT_CFG_AUTORECOVER;
+	} else if (vfe->camss->res->version == CAMSS_7435) { /* RDI - Line based */
+		const struct camss_format_info *fi = vfe_rdi_format(line, pix->pixelformat);
+		u32 words = DIV_ROUND_UP(pix->width * (fi ? fi->bpp[0] : 8), 128);
+
+		/*
+		 * Line based writes keep a padded stride between lines, so the
+		 * buffer can be imported by the GPU, which wants 64 byte rows.
+		 */
+		writel_relaxed(words | (pix->height << 16),
+			       vfe->base + TFE_BUS_IMAGE_CFG_0(client));
+		writel_relaxed(0u, vfe->base + TFE_BUS_IMAGE_CFG_1(client));
+		writel_relaxed(stride, vfe->base + TFE_BUS_IMAGE_CFG_2(client));
+		writel_relaxed(stride * pix->height, vfe->base + TFE_BUS_FRAME_INCR(client));
+		writel_relaxed(TFE_BUS_PACKER_CFG_FMT_PLAIN128,
+			       vfe->base + TFE_BUS_PACKER_CFG(client));
 	} else { /* RDI - Frame based */
 		writel_relaxed(TFE_BUS_IMAGE_CFG_0_DEFAULT,
 			       vfe->base + TFE_BUS_IMAGE_CFG_0(client));
