@@ -212,9 +212,12 @@ static const u8 boe_init[] = {
 	}
 
 static const struct drm_display_mode nt36532_modes[] = {
+	/*
+	 * 90 Hz (front porch 945) garbles the picture and stalls touch: left
+	 * out until the panel side of the switch is understood.
+	 */
 	NT36532_MODE(26),	/* 120 Hz */
 	NT36532_MODE(2784),	/* 60 Hz */
-	NT36532_MODE(945),	/* 90 Hz */
 };
 
 static void nt36532_reset(struct nt36532 *ctx)
