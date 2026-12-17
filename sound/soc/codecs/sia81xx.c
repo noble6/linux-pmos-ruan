@@ -15,6 +15,7 @@
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
+#include <linux/property.h>
 #include <linux/regmap.h>
 #include <linux/unaligned.h>
 #include <sound/soc.h>
@@ -223,6 +224,19 @@ static int sia81xx_power_on(struct sia81xx *sia)
 	gpiod_set_value_cansleep(sia->reset, 0);
 	/* power-up time is over 1 ms, then the gain ramps for about 39 ms */
 	fsleep(1000);
+
+	if (!sia->chip_id) {
+		ret = regmap_read(sia->regmap, SIA81XX_REG_ID, &sia->chip_id);
+		if (ret || sia81xx_type_from_id(sia->chip_id) != sia->type) {
+			dev_err(sia->dev, "unexpected chip id 0x%02x (%d)\n",
+				sia->chip_id, ret);
+			sia->chip_id = 0;
+			gpiod_set_value_cansleep(sia->reset, 1);
+			return ret ?: -ENODEV;
+		}
+		dev_info(sia->dev, "%s (id 0x%02x), channel %u\n",
+			 sia81xx_type_name(sia->type), sia->chip_id, sia->channel);
+	}
 	msleep(39);
 
 	ret = sia81xx_run_list(sia, cfg + SIPA_CFG_STARTUP, data, len);
@@ -322,21 +336,13 @@ static int sia81xx_i2c_probe(struct i2c_client *client)
 	if (IS_ERR(sia->reset))
 		return dev_err_probe(dev, PTR_ERR(sia->reset), "no reset gpio\n");
 
-	/* Power the chip briefly to read its ID. */
-	gpiod_set_value_cansleep(sia->reset, 0);
-	fsleep(2000);
-	ret = regmap_read(sia->regmap, SIA81XX_REG_ID, &sia->chip_id);
-	gpiod_set_value_cansleep(sia->reset, 1);
-	if (ret)
-		return dev_err_probe(dev, ret, "no answer at 0x%02x\n", client->addr);
-
-	sia->type = sia81xx_type_from_id(sia->chip_id);
-	if (sia->type < 0)
-		return dev_err_probe(dev, -ENODEV, "unknown chip id 0x%02x\n",
-				     sia->chip_id);
-
-	dev_info(dev, "%s (id 0x%02x), channel %u\n",
-		 sia81xx_type_name(sia->type), sia->chip_id, sia->channel);
+	/*
+	 * Taking the chip out of reset turns its output stage on with the
+	 * default gain, which pops in the speakers. Do not do that just to
+	 * read the ID: the compatible names the part, and the ID is checked
+	 * the first time the amplifier is powered for playback.
+	 */
+	sia->type = (uintptr_t)device_get_match_data(dev);
 
 	ret = devm_add_action_or_reset(dev, sia81xx_release_fw, sia);
 	if (ret)
@@ -346,7 +352,7 @@ static int sia81xx_i2c_probe(struct i2c_client *client)
 }
 
 static const struct of_device_id sia81xx_of_match[] = {
-	{ .compatible = "si-in,sia8159" },
+	{ .compatible = "si-in,sia8159", .data = (void *)SIPA_TYPE_SIA8159 },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, sia81xx_of_match);
