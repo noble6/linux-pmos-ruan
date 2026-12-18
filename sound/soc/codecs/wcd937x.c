@@ -2961,8 +2961,9 @@ static int wcd937x_probe(struct platform_device *pdev)
 	cfg->num_btn = WCD937X_MBHC_MAX_BUTTONS;
 	cfg->micb_mv = wcd937x->common.micb_mv[2];
 	cfg->linein_th = 5000;
-	cfg->hs_thr = 1700;
-	cfg->hph_thr = 50;
+	/* Plug type thresholds are given for a 1.8 V mic bias */
+	cfg->hs_thr = DIV_ROUND_CLOSEST(1700 * cfg->micb_mv, 1800);
+	cfg->hph_thr = DIV_ROUND_CLOSEST(50 * cfg->micb_mv, 1800);
 
 	wcd_dt_parse_mbhc_data(dev, &wcd937x->mbhc_cfg);
 
