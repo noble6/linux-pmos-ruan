@@ -59,11 +59,17 @@ n=0
 switch() {
 	echo "ruan: switching to /newroot" > /dev/kmsg
 	rm /newroot/.switch
-	for d in /proc/[0-9]*; do
-		p=${d#/proc/}
-		[ "$p" = 1 ] || [ "$(cat $d/comm 2>/dev/null)" = watchdog ] || kill $p 2>/dev/null
+	# Twice: the serial shell loop can start a new shell while the first
+	# pass runs, and a shell left on ttyGS0 keeps the gadget from being
+	# removed later (its rmdir waits for the port to close).
+	for pass in 1 2; do
+		for d in /proc/[0-9]*; do
+			p=${d#/proc/}
+			[ "$p" = 1 ] || [ "$p" = $$ ] ||
+				[ "$(cat $d/comm 2>/dev/null)" = watchdog ] || kill -9 $p 2>/dev/null
+		done
+		sleep 1
 	done
-	sleep 1
 	umount /newroot/dev /newroot/proc /newroot/sys 2>/dev/null
 	exec switch_root /newroot /sbin/init
 }
