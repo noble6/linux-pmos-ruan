@@ -27,6 +27,9 @@
  */
 #define DW9714_CTRL_STEPS	16
 #define DW9714_CTRL_DELAY_US	1000
+/* Lens movement while streaming: at most this many codes per step */
+#define DW9714_MOVE_STEPS	16
+#define DW9714_MOVE_DELAY_US	600
 /*
  * S[3:2] = 0x00, codes per step for "Linear Slope Control"
  * S[1:0] = 0x00, step period
@@ -68,13 +71,31 @@ static int dw9714_i2c_write(struct i2c_client *client, u16 data)
 	return 0;
 }
 
+/*
+ * Step the lens towards the new position instead of jumping there. A jump
+ * makes the voice coil ring and knock, which is audible during autofocus
+ * sweeps.
+ */
 static int dw9714_t_focus_vcm(struct dw9714_device *dw9714_dev, u16 val)
 {
 	struct i2c_client *client = v4l2_get_subdevdata(&dw9714_dev->sd);
+	int pos = dw9714_dev->current_val;
+	int ret;
 
-	dw9714_dev->current_val = val;
+	while (abs((int)val - pos) > DW9714_MOVE_STEPS) {
+		pos += val > pos ? DW9714_MOVE_STEPS : -DW9714_MOVE_STEPS;
+		ret = dw9714_i2c_write(client, DW9714_VAL(pos, DW9714_DEFAULT_S));
+		if (ret)
+			return ret;
+		dw9714_dev->current_val = pos;
+		usleep_range(DW9714_MOVE_DELAY_US, DW9714_MOVE_DELAY_US + 100);
+	}
 
-	return dw9714_i2c_write(client, DW9714_VAL(val, DW9714_DEFAULT_S));
+	ret = dw9714_i2c_write(client, DW9714_VAL(val, DW9714_DEFAULT_S));
+	if (!ret)
+		dw9714_dev->current_val = val;
+
+	return ret;
 }
 
 static int dw9714_set_ctrl(struct v4l2_ctrl *ctrl)
