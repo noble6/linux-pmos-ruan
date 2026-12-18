@@ -16,6 +16,9 @@ struct wcd_clsh_ctrl {
 	int buck_users;
 	int clsh_users;
 	int codec_version;
+	/* WCD937X and later: paths using class-H now, and their modes */
+	int v3_active;
+	int v3_mode[WCD_CLSH_V3_STATE_MAX];
 	struct snd_soc_component *comp;
 };
 
@@ -833,6 +836,51 @@ static bool wcd_clsh_is_state_valid(int state)
 }
 
 /*
+ * The EAR, AUX and HPH paths of WCD937X and later share the buck, flyback
+ * and HPH power mode settings.  Turning one path off must not reset them
+ * while another path is still playing (DAPM powers the old path down
+ * after the new one is up when the output is switched), so only drop the
+ * supply references then, and reset everything when the last path goes.
+ */
+static void wcd_clsh_v3_ctrl_set_state(struct wcd_clsh_ctrl *ctrl,
+				       enum wcd_clsh_event clsh_event,
+				       int nstate, int mode)
+{
+	struct snd_soc_component *comp = ctrl->comp;
+	bool hph = nstate & (WCD_CLSH_STATE_HPHL | WCD_CLSH_STATE_HPHR);
+	int idx;
+
+	if (!nstate || nstate == WCD_CLSH_STATE_LO)
+		return;
+	idx = __ffs(nstate);
+	if (idx >= WCD_CLSH_V3_STATE_MAX)
+		return;
+
+	switch (clsh_event) {
+	case WCD_CLSH_EVENT_PRE_DAC:
+		/* the HPH handlers do nothing in normal mode */
+		if ((ctrl->v3_active & nstate) || (hph && mode == CLS_H_NORMAL))
+			return;
+		_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_ENABLE, mode);
+		ctrl->v3_active |= nstate;
+		ctrl->v3_mode[idx] = mode;
+		break;
+	case WCD_CLSH_EVENT_POST_PA:
+		if (!(ctrl->v3_active & nstate))
+			return;
+		ctrl->v3_active &= ~nstate;
+		if (ctrl->v3_active) {
+			wcd_clsh_v3_flyback_ctrl(comp, ctrl, CLS_H_NORMAL, false);
+			wcd_clsh_v3_buck_ctrl(comp, ctrl, CLS_H_NORMAL, false);
+		} else {
+			_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_DISABLE,
+						 ctrl->v3_mode[idx]);
+		}
+		break;
+	}
+}
+
+/*
  * Function: wcd_clsh_fsm
  * Params: ctrl, req_state, req_type, clsh_event
  * Description:
@@ -853,13 +901,17 @@ int wcd_clsh_ctrl_set_state(struct wcd_clsh_ctrl *ctrl,
 		return -EINVAL;
 	}
 
-	switch (clsh_event) {
-	case WCD_CLSH_EVENT_PRE_DAC:
-		_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_ENABLE, mode);
-		break;
-	case WCD_CLSH_EVENT_POST_PA:
-		_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_DISABLE, mode);
-		break;
+	if (ctrl->codec_version >= WCD937X) {
+		wcd_clsh_v3_ctrl_set_state(ctrl, clsh_event, nstate, mode);
+	} else {
+		switch (clsh_event) {
+		case WCD_CLSH_EVENT_PRE_DAC:
+			_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_ENABLE, mode);
+			break;
+		case WCD_CLSH_EVENT_POST_PA:
+			_wcd_clsh_ctrl_set_state(ctrl, nstate, CLSH_REQ_DISABLE, mode);
+			break;
+		}
 	}
 
 	ctrl->state = nstate;
