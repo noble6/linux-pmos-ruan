@@ -154,6 +154,16 @@ int q6apm_send_cmd_sync(struct q6apm *apm, const struct gpr_pkt *pkt,
 struct audioreach_module *q6apm_find_module_by_mid(struct q6apm_graph *graph,
 						    uint32_t mid);
 bool q6apm_is_adsp_ready(void);
+void q6apm_set_backends_external(bool external);
+bool q6apm_backends_external(void);
+
+#if IS_ENABLED(CONFIG_SND_SOC_QDSP6_APM_RAW)
+int q6apm_raw_register(gpr_device_t *gdev);
+void q6apm_raw_unregister(void);
+#else
+static inline int q6apm_raw_register(gpr_device_t *gdev) { return -ENODEV; }
+static inline void q6apm_raw_unregister(void) {}
+#endif
 
 int q6apm_enable_compress_module(struct device *dev, struct q6apm_graph *graph, bool en);
 int q6apm_remove_initial_silence(struct device *dev, struct q6apm_graph *graph, uint32_t samples);

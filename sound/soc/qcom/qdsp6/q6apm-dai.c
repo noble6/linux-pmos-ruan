@@ -3,6 +3,8 @@
 
 #include <linux/init.h>
 #include <linux/err.h>
+#include <linux/hrtimer.h>
+#include <linux/workqueue.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
@@ -81,6 +83,12 @@ struct q6apm_dai_rtd {
 	struct q6apm_graph *graph;
 	spinlock_t lock;
 	bool notify_on_drain;
+	/* No DSP graph: the PCM only keeps the DAIs and codec paths running */
+	bool external;
+	struct hrtimer timer;		/* paces an external PCM in real time */
+	struct work_struct elapsed;	/* the PCM is nonatomic: report from a worker */
+	ktime_t period;
+	snd_pcm_uframes_t ext_pos;
 };
 
 struct q6apm_dai_data {
@@ -211,6 +219,24 @@ static void event_handler_compr(uint32_t opcode, uint32_t token,
 	}
 }
 
+static enum hrtimer_restart q6apm_dai_ext_timer(struct hrtimer *timer)
+{
+	struct q6apm_dai_rtd *prtd = container_of(timer, struct q6apm_dai_rtd, timer);
+	struct snd_pcm_runtime *runtime = prtd->substream->runtime;
+
+	WRITE_ONCE(prtd->ext_pos, (prtd->ext_pos + runtime->period_size) % runtime->buffer_size);
+	queue_work(system_highpri_wq, &prtd->elapsed);
+	hrtimer_forward_now(timer, prtd->period);
+	return HRTIMER_RESTART;
+}
+
+static void q6apm_dai_ext_elapsed(struct work_struct *work)
+{
+	struct q6apm_dai_rtd *prtd = container_of(work, struct q6apm_dai_rtd, elapsed);
+
+	snd_pcm_period_elapsed(prtd->substream);
+}
+
 static int q6apm_dai_prepare(struct snd_soc_component *component,
 			     struct snd_pcm_substream *substream)
 {
@@ -224,6 +250,14 @@ static int q6apm_dai_prepare(struct snd_soc_component *component,
 	pdata = snd_soc_component_get_drvdata(component);
 	if (!pdata)
 		return -EINVAL;
+
+	if (prtd && prtd->external) {
+		hrtimer_cancel(&prtd->timer);
+		prtd->ext_pos = 0;
+		prtd->period = ns_to_ktime(div_u64((u64)runtime->period_size * NSEC_PER_SEC,
+						   runtime->rate));
+		return 0;
+	}
 
 	if (!prtd || !prtd->graph) {
 		dev_err(dev, "%s: private data null or audio client freed\n", __func__);
@@ -317,7 +351,7 @@ static int q6apm_dai_ack(struct snd_soc_component *component, struct snd_pcm_sub
 	struct q6apm_dai_rtd *prtd = runtime->private_data;
 	int i, ret = 0, avail_periods;
 
-	if (q6apm_is_graph_in_push_pull_mode(prtd->graph))
+	if (prtd->external || q6apm_is_graph_in_push_pull_mode(prtd->graph))
 		return 0;
 
 	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
@@ -341,6 +375,20 @@ static int q6apm_dai_trigger(struct snd_soc_component *component,
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct q6apm_dai_rtd *prtd = runtime->private_data;
 	int ret = 0;
+
+	if (prtd->external) {
+		switch (cmd) {
+		case SNDRV_PCM_TRIGGER_START:
+		case SNDRV_PCM_TRIGGER_RESUME:
+		case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+			hrtimer_start(&prtd->timer, prtd->period, HRTIMER_MODE_REL_SOFT);
+			break;
+		default:
+			hrtimer_cancel(&prtd->timer);
+			break;
+		}
+		return 0;
+	}
 
 	switch (cmd) {
 	case SNDRV_PCM_TRIGGER_START:
@@ -389,7 +437,15 @@ static int q6apm_dai_open(struct snd_soc_component *component,
 
 	spin_lock_init(&prtd->lock);
 	prtd->substream = substream;
-	prtd->graph = q6apm_graph_open(dev, event_handler, prtd, graph_id, substream->stream);
+	prtd->external = q6apm_backends_external();
+	hrtimer_setup(&prtd->timer, q6apm_dai_ext_timer, CLOCK_MONOTONIC,
+		      HRTIMER_MODE_REL_SOFT);
+	INIT_WORK(&prtd->elapsed, q6apm_dai_ext_elapsed);
+	if (prtd->external)
+		prtd->graph = NULL;
+	else
+		prtd->graph = q6apm_graph_open(dev, event_handler, prtd, graph_id,
+					       substream->stream);
 	if (IS_ERR(prtd->graph)) {
 		dev_err(dev, "%s: Could not allocate memory\n", __func__);
 		ret = PTR_ERR(prtd->graph);
@@ -437,7 +493,7 @@ static int q6apm_dai_open(struct snd_soc_component *component,
 	else
 		prtd->phys = substream->dma_buffer.addr | (pdata->sid << 32);
 
-	if (q6apm_is_graph_in_push_pull_mode(prtd->graph)) {
+	if (!prtd->external && q6apm_is_graph_in_push_pull_mode(prtd->graph)) {
 		void *pos_buffer;
 
 		prtd->pos_phys = prtd->phys + BUFFER_BYTES_MAX;
@@ -457,6 +513,14 @@ static int q6apm_dai_close(struct snd_soc_component *component,
 {
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct q6apm_dai_rtd *prtd = runtime->private_data;
+
+	if (prtd->external) {
+		hrtimer_cancel(&prtd->timer);
+		cancel_work_sync(&prtd->elapsed);
+		kfree(prtd);
+		runtime->private_data = NULL;
+		return 0;
+	}
 
 	if (prtd->state) {
 		/* only stop graph that is started */
@@ -478,6 +542,9 @@ static snd_pcm_uframes_t q6apm_dai_pointer(struct snd_soc_component *component,
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct q6apm_dai_rtd *prtd = runtime->private_data;
 	snd_pcm_uframes_t ptr;
+
+	if (prtd->external)
+		return READ_ONCE(prtd->ext_pos);
 
 	if (q6apm_is_graph_in_push_pull_mode(prtd->graph)) {
 		int retries = 10;

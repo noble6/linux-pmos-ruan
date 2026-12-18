@@ -111,6 +111,15 @@ config SND_SOC_QDSP6_APM
 	select SND_SOC_QDSP6_APM_DAI
 	select SND_SOC_QDSP6_APM_LPASS_DAI
 
+config SND_SOC_QDSP6_APM_RAW
+	bool "Raw command channel to the AudioReach APM"
+	depends on SND_SOC_QDSP6_APM
+	help
+	  Provide /dev/q6apm-raw, through which a privileged service can open
+	  and run DSP graphs that no ALSA PCM owns, such as the voice call path
+	  between the modem and the codec. The service supplies the graph and
+	  calibration payloads, typically generated from the device ACDB.
+
 config SND_SOC_QDSP6_PRM_LPASS_CLOCKS
 	tristate
 

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 snd-q6dsp-common-y := q6dsp-common.o q6dsp-lpass-ports.o q6dsp-lpass-clocks.o
 snd-q6apm-y := q6apm.o audioreach.o topology.o
+snd-q6apm-$(CONFIG_SND_SOC_QDSP6_APM_RAW) += q6apm-raw.o
 
 obj-$(CONFIG_SND_SOC_QDSP6_COMMON) += snd-q6dsp-common.o
 obj-$(CONFIG_SND_SOC_QDSP6_CORE) += q6core.o

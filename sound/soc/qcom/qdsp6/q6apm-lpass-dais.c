@@ -30,6 +30,7 @@ struct q6apm_dai_priv_data {
 struct q6apm_lpass_dai_data {
 	struct q6apm_graph *graph[APM_PORT_MAX];
 	bool is_port_started[APM_PORT_MAX];
+	bool external[APM_PORT_MAX];
 	struct audioreach_module_config module_config[APM_PORT_MAX];
 	struct q6apm_dai_priv_data priv[APM_PORT_MAX];
 };
@@ -187,6 +188,11 @@ static void q6apm_lpass_dai_shutdown(struct snd_pcm_substream *substream, struct
 	struct q6apm_lpass_dai_data *dai_data = dev_get_drvdata(dai->dev);
 	int rc;
 
+	if (dai_data->external[dai->id]) {
+		dai_data->external[dai->id] = false;
+		return;
+	}
+
 	if (dai_data->is_port_started[dai->id]) {
 		rc = q6apm_graph_stop(dai_data->graph[dai->id]);
 		dai_data->is_port_started[dai->id] = false;
@@ -205,6 +211,9 @@ static int q6apm_lpass_dai_trigger(struct snd_pcm_substream *substream, int cmd,
 {
 	struct q6apm_lpass_dai_data *dai_data = dev_get_drvdata(dai->dev);
 	int ret = 0;
+
+	if (dai_data->external[dai->id])
+		return 0;
 
 	switch (cmd) {
 	case SNDRV_PCM_TRIGGER_START:
@@ -232,6 +241,9 @@ static int q6apm_lpass_dai_prepare(struct snd_pcm_substream *substream, struct s
 	struct q6apm_graph *graph;
 	int graph_id = dai->id;
 	int rc;
+
+	if (dai_data->external[dai->id])
+		return 0;
 
 	if (dai_data->is_port_started[dai->id]) {
 		q6apm_graph_stop(dai_data->graph[dai->id]);
@@ -279,6 +291,11 @@ static int q6apm_lpass_dai_startup(struct snd_pcm_substream *substream, struct s
 	struct q6apm_lpass_dai_data *dai_data = dev_get_drvdata(dai->dev);
 	struct q6apm_graph *graph;
 	int graph_id = dai->id;
+
+	/* Another graph owns this port: run the DAI without a DSP graph */
+	dai_data->external[dai->id] = q6apm_backends_external();
+	if (dai_data->external[dai->id])
+		return 0;
 
 	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
 		graph = q6apm_graph_open(dai->dev, NULL, dai->dev, graph_id, substream->stream);

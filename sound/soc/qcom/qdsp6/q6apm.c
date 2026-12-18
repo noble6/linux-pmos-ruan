@@ -28,6 +28,27 @@ struct apm_graph_mgmt_cmd {
 #define APM_GRAPH_MGMT_PSIZE(p, n) ALIGN(struct_size(p, sub_graph_id_list, n), 8)
 
 static struct q6apm *g_apm;
+static atomic_t q6apm_external_users = ATOMIC_INIT(0);
+
+/*
+ * While a graph that no ALSA PCM owns (a voice call) drives the codec DMA
+ * ports, PCMs opened from then on run their DAIs and codec paths but leave
+ * the DSP graphs alone.
+ */
+void q6apm_set_backends_external(bool external)
+{
+	if (external)
+		atomic_inc(&q6apm_external_users);
+	else
+		WARN_ON(atomic_dec_return(&q6apm_external_users) < 0);
+}
+EXPORT_SYMBOL_GPL(q6apm_set_backends_external);
+
+bool q6apm_backends_external(void)
+{
+	return atomic_read(&q6apm_external_users) > 0;
+}
+EXPORT_SYMBOL_GPL(q6apm_backends_external);
 
 int q6apm_send_cmd_sync(struct q6apm *apm, const struct gpr_pkt *pkt,
 			uint32_t rsp_opcode)
@@ -922,14 +943,21 @@ static int apm_probe(gpr_device_t *gdev)
 	}
 
 	ret = of_platform_populate(dev->of_node, NULL, NULL, dev);
-	if (ret)
+	if (ret) {
 		snd_soc_unregister_component(dev);
+		return ret;
+	}
 
-	return ret;
+	/* Optional: graphs without an ALSA owner, such as voice calls */
+	if (q6apm_raw_register(gdev))
+		dev_info(dev, "raw command channel not available\n");
+
+	return 0;
 }
 
 static void apm_remove(gpr_device_t *gdev)
 {
+	q6apm_raw_unregister();
 	of_platform_depopulate(&gdev->dev);
 	snd_soc_unregister_component(&gdev->dev);
 }

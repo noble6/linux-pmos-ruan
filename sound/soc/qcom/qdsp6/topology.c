@@ -973,6 +973,9 @@ static int audioreach_pga_event(struct snd_soc_dapm_widget *w,
 
 	switch (event) {
 	case SND_SOC_DAPM_POST_PMU:
+		/* no graph holds the module while another graph owns the ports */
+		if (q6apm_backends_external())
+			break;
 		/* apply gain after power up of widget */
 		audioreach_gain_set_vol_ctrl(apm, mod, mod->gain);
 		break;
