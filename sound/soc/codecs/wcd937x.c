@@ -1245,13 +1245,32 @@ static int wcd937x_connect_port(struct wcd937x_sdw_priv *wcd, u8 port_idx, u8 ch
 	return 0;
 }
 
+/*
+ * The control items follow rx_hph_mode_mux_text, which does not match the
+ * order of enum wcd_clsh_mode, so translate between the two.  "CLS_H_INVALID"
+ * is what UCM writes when the headphones are turned off: go back to the
+ * normal mode, which the EAR and AUX paths need.
+ */
+static const u32 wcd937x_hph_mode_from_item[] = {
+	CLS_H_NORMAL, CLS_H_NORMAL, CLS_H_HIFI, CLS_H_LP, CLS_AB,
+	CLS_H_LOHIFI, CLS_H_ULP, CLS_AB_LP, CLS_AB_HIFI,
+};
+
 static int wcd937x_rx_hph_mode_get(struct snd_kcontrol *kcontrol,
 				   struct snd_ctl_elem_value *ucontrol)
 {
 	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
 	struct wcd937x_priv *wcd937x = snd_soc_component_get_drvdata(component);
+	unsigned int i;
 
-	ucontrol->value.integer.value[0] = wcd937x->hph_mode;
+	ucontrol->value.enumerated.item[0] = 0;
+	for (i = 0; i < ARRAY_SIZE(wcd937x_hph_mode_from_item); i++) {
+		if (wcd937x_hph_mode_from_item[i] == wcd937x->hph_mode) {
+			ucontrol->value.enumerated.item[0] = i;
+			break;
+		}
+	}
+
 	return 0;
 }
 
@@ -1260,31 +1279,18 @@ static int wcd937x_rx_hph_mode_put(struct snd_kcontrol *kcontrol,
 {
 	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
 	struct wcd937x_priv *wcd937x = snd_soc_component_get_drvdata(component);
+	unsigned int item = ucontrol->value.enumerated.item[0];
 	u32 mode_val;
 
-	mode_val = ucontrol->value.enumerated.item[0];
+	if (item >= ARRAY_SIZE(wcd937x_hph_mode_from_item))
+		return -EINVAL;
 
-	if (!mode_val)
-		mode_val = CLS_AB;
-
+	mode_val = wcd937x_hph_mode_from_item[item];
 	if (mode_val == wcd937x->hph_mode)
 		return 0;
 
-	switch (mode_val) {
-	case CLS_H_NORMAL:
-	case CLS_H_HIFI:
-	case CLS_H_LP:
-	case CLS_AB:
-	case CLS_H_LOHIFI:
-	case CLS_H_ULP:
-	case CLS_AB_LP:
-	case CLS_AB_HIFI:
-		wcd937x->hph_mode = mode_val;
-		return 1;
-	}
-
-	dev_dbg(component->dev, "%s: Invalid HPH Mode\n", __func__);
-	return -EINVAL;
+	wcd937x->hph_mode = mode_val;
+	return 1;
 }
 
 static int wcd937x_get_compander(struct snd_kcontrol *kcontrol,
