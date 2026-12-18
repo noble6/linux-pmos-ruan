@@ -220,16 +220,6 @@
 				exit-latency-us = <2500>;
 				min-residency-us = <5309>;
 			};
-
-			/* the whole application subsystem off, CX in retention:
-			 * lets the RPMh sleep sets apply and AOSS/DDR power down */
-			cluster_cx_ret: cluster-cx-ret {
-				compatible = "domain-idle-state";
-				arm,psci-suspend-param = <0x41003344>;
-				entry-latency-us = <1561>;
-				exit-latency-us = <2801>;
-				min-residency-us = <8550>;
-			};
 		};
 
 		cpu-map {
@@ -313,7 +303,7 @@
 
 		cluster_pd: power-domain-cluster {
 			#power-domain-cells = <0>;
-			domain-idle-states = <&cluster_l3_off &cluster_cx_ret>;
+			domain-idle-states = <&cluster_l3_off>;
 		};
 	};
 
