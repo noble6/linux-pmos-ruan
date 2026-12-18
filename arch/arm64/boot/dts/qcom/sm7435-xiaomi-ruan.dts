@@ -346,6 +346,20 @@
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 
+		vreg_l6e: ldo6 {
+			regulator-name = "vreg_l6e";
+			regulator-min-microvolt = <1650000>;
+			regulator-max-microvolt = <3300000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
+		vreg_l9e: ldo9 {
+			regulator-name = "vreg_l9e";
+			regulator-min-microvolt = <2700000>;
+			regulator-max-microvolt = <3544000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
 		vreg_s8e: smps8 {
 			regulator-name = "vreg_s8e";
 			regulator-min-microvolt = <1816000>;
@@ -371,6 +385,22 @@
 };
 
 &qupv3_1 {
+	status = "okay";
+};
+
+&sdhc_2 {
+	vmmc-supply = <&vreg_l9e>;
+	vqmmc-supply = <&vreg_l6e>;
+
+	cd-gpios = <&tlmm 107 GPIO_ACTIVE_HIGH>;
+
+	pinctrl-0 = <&sdc2_default>, <&sd_cd_default>;
+	pinctrl-1 = <&sdc2_sleep>, <&sd_cd_default>;
+	pinctrl-names = "default", "sleep";
+
+	no-sdio;
+	no-mmc;
+
 	status = "okay";
 };
 
@@ -491,6 +521,13 @@
 
 &tlmm {
 	gpio-reserved-ranges = <2 2>;
+
+	sd_cd_default: sd-cd-default-state {
+		pins = "gpio107";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
 
 	cam_rear_default: cam-rear-default-state {
 		mclk-pins {
