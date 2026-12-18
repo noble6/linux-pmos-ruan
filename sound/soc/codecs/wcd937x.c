@@ -98,6 +98,8 @@ struct wcd937x_priv {
 	int ear_rx_path;
 	int hphr_pdm_wd_int;
 	int hphl_pdm_wd_int;
+	/* the EAR and HPHL PAs share the HPHL PDM watchdog interrupt */
+	unsigned int hphl_pdm_wd_users;
 	int aux_pdm_wd_int;
 	bool comp1_enable;
 	bool comp2_enable;
@@ -651,6 +653,18 @@ static int wcd937x_codec_enable_hphr_pa(struct snd_soc_dapm_widget *w,
 	return 0;
 }
 
+static void wcd937x_hphl_pdm_wd_get(struct wcd937x_priv *wcd937x)
+{
+	if (wcd937x->hphl_pdm_wd_users++ == 0)
+		enable_irq(wcd937x->hphl_pdm_wd_int);
+}
+
+static void wcd937x_hphl_pdm_wd_put(struct wcd937x_priv *wcd937x)
+{
+	if (wcd937x->hphl_pdm_wd_users && --wcd937x->hphl_pdm_wd_users == 0)
+		disable_irq_nosync(wcd937x->hphl_pdm_wd_int);
+}
+
 static int wcd937x_codec_enable_hphl_pa(struct snd_soc_dapm_widget *w,
 					struct snd_kcontrol *kcontrol,
 					int event)
@@ -688,10 +702,10 @@ static int wcd937x_codec_enable_hphl_pa(struct snd_soc_dapm_widget *w,
 			snd_soc_component_update_bits(component,
 						      WCD937X_ANA_RX_SUPPLIES,
 						      BIT(1), BIT(1));
-		enable_irq(wcd937x->hphl_pdm_wd_int);
+		wcd937x_hphl_pdm_wd_get(wcd937x);
 		break;
 	case SND_SOC_DAPM_PRE_PMD:
-		disable_irq_nosync(wcd937x->hphl_pdm_wd_int);
+		wcd937x_hphl_pdm_wd_put(wcd937x);
 		set_bit(HPH_PA_DELAY, &wcd937x->status_mask);
 		wcd_mbhc_event_notify(wcd937x->wcd_mbhc, WCD_EVENT_PRE_HPHL_PA_OFF);
 		break;
@@ -815,13 +829,13 @@ static int wcd937x_codec_enable_ear_pa(struct snd_soc_dapm_widget *w,
 		if (wcd937x->ear_rx_path & EAR_RX_PATH_AUX)
 			enable_irq(wcd937x->aux_pdm_wd_int);
 		else
-			enable_irq(wcd937x->hphl_pdm_wd_int);
+			wcd937x_hphl_pdm_wd_get(wcd937x);
 		break;
 	case SND_SOC_DAPM_PRE_PMD:
 		if (wcd937x->ear_rx_path & EAR_RX_PATH_AUX)
 			disable_irq_nosync(wcd937x->aux_pdm_wd_int);
 		else
-			disable_irq_nosync(wcd937x->hphl_pdm_wd_int);
+			wcd937x_hphl_pdm_wd_put(wcd937x);
 		break;
 	case SND_SOC_DAPM_POST_PMD:
 		if (!wcd937x->comp1_enable)
