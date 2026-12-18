@@ -405,6 +405,8 @@ static void wcd_mbhc_report_plug_insertion(struct wcd_mbhc *mbhc,
 static void wcd_mbhc_report_plug(struct wcd_mbhc *mbhc, int insertion,
 				 enum snd_jack_types jack_type)
 {
+	dev_dbg(mbhc->dev, "report %s, jack type 0x%x\n",
+		insertion ? "insertion" : "removal", jack_type);
 
 	WARN_ON(!mutex_is_locked(&mbhc->lock));
 
@@ -524,6 +526,8 @@ static void mbhc_plug_detect_fn(struct work_struct *work)
 	wcd_mbhc_cancel_pending_work(mbhc);
 
 	detection_type = wcd_mbhc_read_field(mbhc, WCD_MBHC_MECH_DETECTION_TYPE);
+	dev_dbg(mbhc->dev, "jack %s event, current plug %d\n",
+		detection_type ? "insertion" : "removal", mbhc->current_plug);
 
 	/* Set the detection type appropriately */
 	wcd_mbhc_write_field(mbhc, WCD_MBHC_MECH_DETECTION_TYPE, !detection_type);
@@ -573,6 +577,8 @@ static void mbhc_plug_detect_fn(struct work_struct *work)
 		disable_irq_nosync(mbhc->intr_ids->mbhc_hs_ins_intr);
 		wcd_mbhc_write_field(mbhc, WCD_MBHC_ELECT_DETECTION_TYPE, 1);
 		wcd_mbhc_write_field(mbhc, WCD_MBHC_ELECT_SCHMT_ISRC, 0);
+		/* The plug is gone: clear whatever was reported for it */
+		jack_type |= mbhc->hph_status & (SND_JACK_HEADSET | SND_JACK_LINEOUT);
 		wcd_mbhc_report_plug(mbhc, 0, jack_type);
 	}
 
@@ -1230,6 +1236,13 @@ correct_plug_type:
 		plug_type = wcd_mbhc_get_plug_from_adc(mbhc, output_mv);
 		is_pa_on = wcd_mbhc_read_field(mbhc, WCD_MBHC_HPH_PA_EN);
 
+		/*
+		 * The mic bias can change while the plug is checked (it is
+		 * raised for a headset), so scale the threshold to it now.
+		 */
+		if (!is_spl_hs)
+			hs_threshold = wcd_mbhc_adc_get_hs_thres(mbhc);
+
 		if (output_mv > hs_threshold && !is_spl_hs) {
 			is_spl_hs = wcd_mbhc_check_for_spl_headset(mbhc);
 			output_mv = wcd_measure_adc_once(mbhc, MUX_CTL_IN2P);
@@ -1271,6 +1284,8 @@ correct_plug_type:
 	}
 
 	wcd_mbhc_bcs_enable(mbhc, plug_type, true);
+	dev_dbg(mbhc->dev, "plug check: mic %d mV, threshold %d mV, bias %d mV, type %d\n",
+		output_mv, hs_threshold, wcd_mbhc_get_micbias(mbhc), plug_type);
 
 	if (plug_type == MBHC_PLUG_TYPE_HIGH_HPH) {
 		if (is_spl_hs)
